@@ -1,6 +1,6 @@
 // Keeps the editor working offline. The app's own files always come fresh from the network
 // (skipping the phone's HTTP cache) and fall back to the saved copy only when offline.
-const C = 've-v23';
+const C = 've-v26';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

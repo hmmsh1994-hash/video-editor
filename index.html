@@ -39,7 +39,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
 #ctrl{display:flex;align-items:center;gap:8px;padding:6px 10px;flex:none}
 #tm{font-variant-numeric:tabular-nums;color:var(--mu);font-size:14px;flex:1;text-align:right}
 #tlw{position:relative;flex:none;background:var(--pn)}
-#tl{height:104px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain}
+#tl{height:104px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain;touch-action:pan-x}
 #tl::-webkit-scrollbar{display:none}
 #tlIn{height:100%;display:flex;flex-direction:column;justify-content:center;gap:6px;width:max-content}
 #trk{display:flex;height:60px}
@@ -171,7 +171,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </section>
 <aside id="side">
   <nav id="tabs">
-    <button data-t="auto">Auto Edit</button><button data-t="cap">Captions</button><button data-t="canvas">Size</button><button data-t="text">Text</button><button data-t="speed">Speed</button><button data-t="filter">Filter</button><button data-t="audio">Audio</button><button data-t="logo">Logo</button>
+    <button data-t="auto">Auto Edit</button><button data-t="speed">Speed</button><button data-t="cap">Captions</button><button data-t="text">Text</button><button data-t="canvas">Size</button><button data-t="filter">Filter</button><button data-t="audio">Audio</button><button data-t="logo">Logo</button>
   </nav>
   <div id="panel" class="closed">
     <div class="pn" id="p-auto">
@@ -181,7 +181,7 @@ body.camOn #toast{bottom:auto;top:96px}
         <div class="res" id="autoRes" hidden></div>
       </div>
       <h3>Auto cut silences</h3>
-      <label class="sl">Cut silences longer than <span id="vSilMin"></span><input type="range" id="silMin" min="0.2" max="3" step="0.1" value="1"></label>
+      <label class="sl">Cut silences longer than <span id="vSilMin"></span><input type="range" id="silMin" min="0.2" max="3" step="0.1" value="0.5"></label>
       <label class="sl">Silence level (higher cuts more) <span id="vSilThr"></span><input type="range" id="silThr" min="-65" max="-15" step="1" value="-40"></label>
       <label class="sl">Keep a little before/after each cut <span id="vSilPad"></span><input type="range" id="silPad" min="0.03" max="0.3" step="0.01" value="0.1"></label>
       <h3>Faint sounds in pauses</h3>
@@ -255,7 +255,7 @@ body.camOn #toast{bottom:auto;top:96px}
     </div>
     <div class="pn" id="p-speed">
       <h3 id="spTarget">Speed</h3>
-      <p class="mu">If a part is selected on the timeline only its speed changes, otherwise the whole video. The voice pitch stays the same.</p>
+      <p class="mu">Changes the real speed of the exported video. If a part is selected on the timeline only its speed changes, otherwise the whole video. Your voice keeps its normal pitch, it only gets faster or slower.</p>
       <div class="row" id="spRow"></div>
     </div>
     <div class="pn" id="p-filter">
@@ -311,7 +311,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v23</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v26</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -333,7 +333,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v23</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v26</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -400,7 +400,7 @@ const S = {
   logo: null, logoUrl: null, lpos: 'tr', lsize: 16, lop: 90,
   sm: { zoom: 'alt', za: 112, flash: 'none', wh: 'none', whv: 45 },
   dn: 2,
-  sil: { min: 1, thr: -40, pad: 0.1, auto: true, strict: true },
+  sil: { min: 0.5, thr: -40, pad: 0.1, auto: true, strict: true },
   cap: { on: true, st: 'box', font: 'hind', size: 7.5, n: 3, hl: '#ffd400', y: 0.74 },
 };
 let T = 0, playing = false, pps = 60, selSeg = null, selTxt = null, selWord = null;
@@ -1188,7 +1188,13 @@ function stretch(chs, r, sr) {
       const nat = prev + Hs; let bv = -Infinity;
       for (let d = -tol; d <= tol; d += 3) {
         const p = nom + d; if (p < 0 || p + Hs >= len) continue;
-        let s = 0; for (let i = 0; i < Hs; i += 6) s += ref[p + i] * ref[nat + i];
+        let s = 0; for (let i = 0; i < Hs; i += 4) s += ref[p + i] * ref[nat + i];
+        if (s > bv) { bv = s; best = d; }
+      }
+      const c0 = best; bv = -Infinity;
+      for (let d = c0 - 2; d <= c0 + 2; d++) {
+        const p = nom + d; if (p < 0 || p + Hs >= len) continue;
+        let s = 0; for (let i = 0; i < Hs; i++) s += ref[p + i] * ref[nat + i];
         if (s > bv) { bv = s; best = d; }
       }
     }
@@ -1407,6 +1413,15 @@ $('bPlay').onclick = () => playing ? pause() : play();
 $('bSplit').onclick = split; $('bDel').onclick = del; $('bUndo').onclick = undo; $('bRedo').onclick = redo;
 $('bLeft').onclick = () => move(-1); $('bRight').onclick = () => move(1);
 $('bZi').onclick = () => zoomTl(1.6); $('bZo').onclick = () => zoomTl(1 / 1.6);
+// two fingers on the timeline: spread to make it bigger, pinch to make it smaller
+{
+  let pinch = null; const gap = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+  tl.addEventListener('touchstart', e => { if (e.touches.length === 2) { pinch = { d: gap(e), pps }; e.preventDefault(); } }, { passive: false });
+  tl.addEventListener('touchmove', e => { if (pinch && e.touches.length === 2) { e.preventDefault(); pps = clamp(pinch.pps * gap(e) / pinch.d, 4, 500); drawTimeline(); } }, { passive: false });
+  tl.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+  tl.addEventListener('touchcancel', () => { pinch = null; });
+  tl.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); zoomTl(Math.exp(-e.deltaY * 0.01)); } }, { passive: false });
+}
 // videos from outside are saved to "My videos" and auto-edited like recordings
 async function queueFiles(fs) {
   if (!fs.length) return;
@@ -1752,9 +1767,10 @@ async function computeEnvFast(at, dur, onp) {
   };
   const dec = new AudioDecoder({ output: eat, error: e => { err = e; } });
   dec.configure(cfg);
-  let last = 0;
+  let last = 0, np = 0;
   for await (const p of new MB.EncodedPacketSink(at).packets()) {
     if (err) throw err;
+    if (++np % 150 === 0) { await calm(); await new Promise(r => setTimeout(r, 0)); }
     dec.decode(p.toEncodedAudioChunk());
     if (dec.decodeQueueSize > 24) await new Promise(r => dec.addEventListener('dequeue', r, { once: true }));
     if (p.timestamp - last > 2) { last = p.timestamp; onp?.(clamp(p.timestamp / Math.max(dur, 0.1), 0, 1)); }
@@ -1885,11 +1901,14 @@ async function makeThumb(vt, dur) {
 }
 
 /* the queue: one video at a time, every finished step is saved so a reload resumes */
+// while the camera is recording, background editing waits so the camera never stutters
+async function calm() { while (typeof CAM !== 'undefined' && CAM.rec && !CAM.paused) await new Promise(r => setTimeout(r, 600)); }
 let qBusy = false;
 async function kick() {
   if (qBusy || !MB) return; qBusy = true;
   try {
     for (;;) {
+      await calm();
       const r = [...RECS.values()].filter(x => ['queued', 'analyze', 'iso', 'words', 'ai', 'color'].includes(x.status)).sort((a, b) => a.created - b.created)[0];
       if (!r) break;
       await processRec(r);
@@ -1982,7 +2001,7 @@ async function openRec(r, quiet) {
   const c = { id: 'c-' + r.id, iso: r.iso || null, name: r.name, file: r.file, input, vt, at, dur: r.dur, w: vt.displayWidth, h: vt.displayHeight, v, thumbs: [], tstep: 1, env: r.env || null, envBusy: false, words: r.words ? r.words.map(w => ({ ...w })) : null };
   S.clips = [c]; S.segs = []; S.texts = [];
   const p = r.proj || { segs: [{ id: uid(), a: 0, b: r.dur, sp: 1 }], texts: [] };
-  if (p.style) applyStyle(p.style);
+  if (p.style) { const keep = { ...S.sil }; applyStyle(p.style); S.sil = keep; }
   if (p.flt) S.flt = { ...S.flt, ...p.flt };
   if (r.thr) { S.sil.thr = r.thr; }
   S.segs = p.segs.map(s => ({ ...s, c: c.id })); S.texts = (p.texts || []).map(x => ({ ...x }));
@@ -2031,7 +2050,7 @@ function renderLib() {
         <button class="chip" data-a="del" style="margin-right:auto">${r._del ? 'Sure? Delete' : 'Delete'}</button>
         ${r.status === 'error' ? '<button class="chip" data-a="retry">Retry</button>' : ''}
         ${r.ai?.post ? '<button class="chip" data-a="post">Copy post text</button>' : ''}
-        ${r.out ? '<button class="chip" data-a="share">Share</button>' : ''}
+        ${['ready', 'exported'].includes(r.status) ? '<button class="chip" data-a="share">Share</button>' : ''}
         ${r.out ? '<button class="chip pri" data-a="save">Save</button>' : ''}
         ${['ready', 'exported', 'error'].includes(r.status) ? `<button class="chip${r.out ? '' : ' pri'}" data-a="open">Open</button>` : ''}
       </div></div></div>`;
@@ -2046,6 +2065,7 @@ $('libList').onclick = async e => {
     toast('Opening…', 1500);
     openRec(r).catch(err => { console.error(err); toast('Could not open the video: ' + (err?.message || err), 6000); });
   }
+  else if (a === 'share' && !(r.status === 'exported' && r.out)) { toast('Making the video first… tap Share again when it says Exported', 4000); exportRecs([r]).then(() => { if (r.status === 'exported') toast('Ready. Tap Share now.', 4000); }); }
   else if (a === 'share') shareVideo(r.out, r.name.replace(/[^\w -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 6000));
   else if (a === 'save') saveBlob(r.out, r.name.replace(/[^\w\u0980-\u09FF -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 4000));
   else if (a === 'post') { try { await navigator.clipboard.writeText(r.ai.post); toast('Post text copied'); } catch { toast('Copy failed'); } }
@@ -2069,10 +2089,7 @@ $('libClose').onclick = () => { $('lib').hidden = true; };
 $('libCam').onclick = () => { $('lib').hidden = true; openCam(); };
 $('bKeys').onclick = () => { $('keyBox').hidden = !$('keyBox').hidden; };
 $('bKeySave').onclick = () => { LS.set('ve-el-key', $('elKey2').value.trim()); LS.set('ve-cl-key', $('clKey').value.trim()); $('elKey').value = $('elKey2').value.trim(); $('keyBox').hidden = true; toast('Keys saved'); for (const r of RECS.values()) if (r.status === 'ready' && ((!r.words && r.env && getKey('ve-el-key')) || (r.words && !r.ai && getKey('ve-cl-key')))) { r.status = 'queued'; r.notes = []; saveRec(r); } kick(); };
-$('bExAll').onclick = async () => {
-  const L = [...RECS.values()].filter(r => r.status === 'ready').sort((a, b) => a.created - b.created);
-  if (!L.length) return toast('No ready videos to export');
-  $('bExAll').disabled = true;
+async function exportRecs(L) {
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch { }
   try {
     let i = 0;
@@ -2081,13 +2098,18 @@ $('bExAll').onclick = async () => {
       try {
         await openRec(r, true); clearTimeout(saveT); saveFn = null; EX.cancel = false;
         r.pct = 0;
-        r.out = await exportVideo((p, m) => { setPct(r, p * 100); $('libInfo').textContent = `${bn(i)}/${bn(L.length)} · ${r.name} · ${m}`; });
+        r.out = await exportVideo((p, m) => { setPct(r, p * 100); $('libInfo').textContent = `${i}/${L.length} · ${r.name} · ${m}`; });
         r.status = 'exported';
       } catch (e) { console.error(e); r.status = 'ready'; r.notes = [...(r.notes || []), 'Export failed: ' + (e.message || e)]; }
       await saveRec(r);
     }
-    toast('All exports done. Tap "Save" on each.', 5000);
-  } finally { $('bExAll').disabled = false; try { lock?.release(); } catch { } renderLib(); }
+  } finally { try { lock?.release(); } catch { } renderLib(); }
+}
+$('bExAll').onclick = async () => {
+  const L = [...RECS.values()].filter(r => r.status === 'ready').sort((a, b) => a.created - b.created);
+  if (!L.length) return toast('No ready videos to export');
+  $('bExAll').disabled = true;
+  try { await exportRecs(L); toast('All exports done. Tap "Save" or "Share" on each.', 5000); } finally { $('bExAll').disabled = false; }
 };
 
 /* camera */
@@ -2178,15 +2200,18 @@ function startRec() {
     ctr = cvs.captureStream(0).getVideoTracks()[0];
     out = new MediaStream([ctr, ...aud]);
     g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    // a steady 30 frames a second; while the camera is switching the last picture simply repeats
-    CAM.drawT = setInterval(() => {
-      if (v.readyState >= 2 && v.videoWidth) { const sw = v.videoWidth, sh = v.videoHeight, sc = Math.max(W / sw, H / sh); g.drawImage(v, (W - sw * sc) / 2, (H - sh * sc) / 2, sw * sc, sh * sc); }
-      ctr.requestFrame?.();
-    }, 1000 / 30);
+    // draw each new camera picture once; while the camera is switching, the last picture repeats so the recording never stops
+    let lastDraw = 0;
+    const draw = () => { if (v.readyState >= 2 && v.videoWidth) { const sw = v.videoWidth, sh = v.videoHeight, sc = Math.max(W / sw, H / sh); g.drawImage(v, (W - sw * sc) / 2, (H - sh * sc) / 2, sw * sc, sh * sc); } ctr.requestFrame?.(); lastDraw = performance.now(); };
+    if (v.requestVideoFrameCallback) {
+      const onFrame = () => { if (!CAM.ctr || CAM.ctr !== ctr) return; draw(); CAM.vfc = $('camV').requestVideoFrameCallback(onFrame); };
+      CAM.vfc = v.requestVideoFrameCallback(onFrame);
+      CAM.drawT = setInterval(() => { if (performance.now() - lastDraw > 120) { ctr.requestFrame?.(); lastDraw = performance.now(); if (CAM.ctr === ctr && !CAM.switching) { try { $('camV').cancelVideoFrameCallback?.(CAM.vfc); } catch { } CAM.vfc = $('camV').requestVideoFrameCallback(onFrame); } } }, 60);
+    } else CAM.drawT = setInterval(draw, 1000 / 30);
   } else out = new MediaStream([...CAM.stream.getVideoTracks(), ...aud]);
   CAM.canvasRec = !!ctr; CAM.ctr = ctr;
   let rec;
-  try { rec = new MediaRecorder(out, { mimeType: mime || undefined, videoBitsPerSecond: 8e6, audioBitsPerSecond: 128000, videoKeyFrameIntervalDuration: 1000 }); }
+  try { rec = new MediaRecorder(out, { mimeType: mime || undefined, videoBitsPerSecond: 6e6, audioBitsPerSecond: 128000, videoKeyFrameIntervalDuration: 1000 }); }
   catch { rec = new MediaRecorder(out); }
   CAM.chunks = []; CAM.rec = rec;
   rec.ondataavailable = e => { if (e.data.size) CAM.chunks.push(e.data); };
@@ -2250,6 +2275,8 @@ async function bootRecs() {
 /* ---------- boot ---------- */
 try { const st = LS.get('ve-style'); if (st) { const o = JSON.parse(st); if (LS.get('ve-mig-sil1') !== '1' && o.sil) { o.sil.min = 1; LS.set('ve-style', JSON.stringify(o)); } applyStyle(o); } } catch { }
 LS.set('ve-mig-sil1', '1');
+// the default silence length moved to 0.5 s once (only if it was still at the old 1 s)
+try { if (LS.get('ve-mig-sil05') !== '1') { const st = LS.get('ve-style'); if (st) { const o = JSON.parse(st); if (o.sil && +o.sil.min === 1) { o.sil.min = 0.5; LS.set('ve-style', JSON.stringify(o)); } } S.sil.min = 0.5; LS.set('ve-mig-sil05', '1'); } } catch { }
 $('elKey').value = LS.get('ve-el-key') || '';
 renderStatic(); syncInputs(); syncLabels(); changed(); openTab('auto'); $('panel').classList.add('closed');
 // installable app outside Claude
