@@ -44,8 +44,10 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
 #empty h1{font-size:30px;line-height:1.1;margin:0}
 #empty p{color:var(--mu);margin:0;max-width:30em}
 .big{font-size:17px;padding:14px 24px;border-radius:14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
-#ctrl{display:flex;align-items:center;gap:8px;padding:6px 10px;flex:none}
-#tm{font-variant-numeric:tabular-nums;color:var(--mu);font-size:14px;flex:1;text-align:right}
+#ctrl{display:flex;align-items:center;gap:6px;padding:6px 8px;flex:none}
+#bSide.off{opacity:.45}
+#tm{font-variant-numeric:tabular-nums;color:var(--mu);font-size:14px;flex:1;text-align:right;white-space:nowrap;min-width:0;overflow:hidden}
+@media(max-width:420px){#ctrl{gap:4px}#ctrl>button{min-width:36px;padding-left:5px;padding-right:5px}#bZo,#bZi{min-width:30px}#tm{font-size:12.5px}}
 #tlw{position:relative;flex:none;background:var(--pn)}
 #tl{height:104px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain;touch-action:none}
 #tl::-webkit-scrollbar{display:none}
@@ -165,6 +167,7 @@ body.camOn #toast{bottom:auto;top:96px}
   </div>
   <div id="ctrl">
     <button id="bFs" aria-label="Full screen"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button id="bSide" aria-label="Show or hide the options bar"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 15h18"/></svg></button>
     <button id="bZo" aria-label="Zoom timeline out">−</button><button id="bZi" aria-label="Zoom timeline in">+</button>
     <span id="tm">0:00.0 / 0:00.0</span>
     <button id="bPv" aria-label="Listening speed" style="min-width:52px;font-weight:700;font-variant-numeric:tabular-nums">1x</button>
@@ -331,7 +334,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v34</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v35</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -353,7 +356,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v34</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v35</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -797,7 +800,7 @@ $('bPv').onclick = () => {
 };
 showPv();
 function setPlayIcon() { $('fsPlay').innerHTML = '<svg class="i" viewBox="0 0 24 24" style="width:30px;height:30px">' + (playing ? '<rect x="5.5" y="4.5" width="4.5" height="15" rx="1.4" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4.5" height="15" rx="1.4" fill="currentColor" stroke="none"/>' : '<path d="M7 4v16l13-8z" fill="currentColor"/>') + '</svg>'; if (playing) fsShow(); $('icPlay').innerHTML = playing ? '<rect x="5.5" y="4.5" width="4.5" height="15" rx="1.4" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4.5" height="15" rx="1.4" fill="currentColor" stroke="none"/>' : '<path d="M7 4v16l13-8z" fill="currentColor"/>'; }
-function updTime() { $('tm').textContent = fmt(T) + ' / ' + fmt(S.dur); $('fsTm').textContent = $('tm').textContent; }
+function updTime() { const f = innerWidth < 420 ? (x => { x = Math.max(0, Math.floor(x || 0)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }) : fmt; $('tm').textContent = f(T) + ' / ' + f(S.dur); $('fsTm').textContent = $('tm').textContent; }
 function voiceAt(t) {
   const s = segAt(t); if (!s) return false; const c = clipOf(s); if (!c.env) return false;
   const src = srcAt(s, t), i0 = Math.max(0, Math.floor((src - 0.15) / 0.01)), i1 = Math.floor((src + 0.15) / 0.01);
@@ -1494,10 +1497,15 @@ function openTab(t) {
 }
 $('tabs').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  openTab(b.dataset.t); // a tab always opens its options; "Hide" closes them
+  if (b.classList.contains('on') && !$('panel').classList.contains('closed') && innerWidth < 900) return closePanel(); // tap the open tab again to close it
+  openTab(b.dataset.t);
 };
 function closePanel() { $('panel').classList.add('closed'); document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on')); }
 $('pnHide').onclick = closePanel;
+// hide the whole options bar (tabs) to give the video more room; the same button brings it back
+function showSide(on) { $('side').hidden = !on; $('bSide').classList.toggle('off', !on); LS.set('ve-side', on ? '1' : '0'); setTimeout(render, 30); }
+$('bSide').onclick = () => { const on = $('side').hidden; showSide(on); toast(on ? 'Options bar shown' : 'Options bar hidden. Tap the same button to bring it back.', 2200); };
+if (LS.get('ve-side') === '0' && innerWidth < 900) showSide(false);
 $('bTrTry').onclick = () => {
   const c = S.cuts.find(c => cutOK(c) && c.t > T + 0.3) || S.cuts.find(cutOK);
   if (!c) return toast('This video has no cuts yet');
