@@ -1791,17 +1791,20 @@ async function openCam() {
 // then take it back when the person returns to the app.
 let phoneCamOut = false;
 function releaseCam() { CAM.stream?.getTracks().forEach(t => t.stop()); CAM.stream = null; $('camV').srcObject = null; }
+// The camera and microphone stay free until the phone's camera hands a video back (or is cancelled);
+// focus or visibility changes while it opens must not grab them again.
 $('bPhoneCam').onclick = () => {
   if (CAM.rec) return toast('আগে চলমান রেকর্ড থামান');
   releaseCam(); phoneCamOut = true;
-  $('fCap').click();
+  camMsg('ফোনের ক্যামেরা খুলছে। রেকর্ড শেষে টিক (✓) চাপুন, ভিডিও এখানে চলে আসবে।');
+  setTimeout(() => $('fCap').click(), 450);
 };
 function backFromPhoneCam() {
   if (!phoneCamOut) return; phoneCamOut = false;
-  setTimeout(() => { if (!$('cam').hidden && !CAM.stream) startStream(); }, 600);
+  camMsg('');
+  setTimeout(() => { if (!$('cam').hidden && !CAM.stream) startStream(); }, 900);
 }
-addEventListener('focus', backFromPhoneCam);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') backFromPhoneCam(); });
+$('fCap').addEventListener('cancel', backFromPhoneCam);
 function closeCam() {
   if (CAM.rec) stopRec();
   CAM.stream?.getTracks().forEach(t => t.stop()); CAM.stream = null; $('camV').srcObject = null;
@@ -1836,7 +1839,7 @@ function togglePause() {
     else { rec.resume(); CAM.paused = false; CAM.pausedMs += performance.now() - CAM.pauseAt; tpResume(); camMsg(''); $('camTime').classList.remove('pz'); }
   } catch (e) { console.warn(e); }
 }
-$('camV').onclick = $('camMsg').onclick = () => { if (CAM.rec) togglePause(); };
+$('camV').onclick = $('camMsg').onclick = () => { if (CAM.rec) togglePause(); else if (!CAM.stream && !phoneCamOut) startStream(); };
 function stopRec() {
   if (CAM.paused) { CAM.paused = false; camMsg(''); $('camTime').classList.remove('pz'); }
   const rec = CAM.rec; if (!rec) return; CAM.rec = null;
