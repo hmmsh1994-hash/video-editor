@@ -191,7 +191,7 @@ body.camOn #toast{bottom:auto;top:96px}
       <h3>হুশ সাউন্ড</h3>
       <div class="row" id="whMode"></div>
       <label class="sl">হুশের আওয়াজ <span id="vWhv"></span><input type="range" id="whv" min="10" max="100" step="5" value="45"></label>
-      <p class="mu">"বড় বিরতি" মানে যেখানে ১.৫ সেকেন্ডের বেশি কাটা পড়েছে, বা দুই ভিডিওর জোড়া।</p>
+      <p class="mu">১ সেকেন্ডের বেশি কাটা জায়গায় জুম, ফ্ল্যাশ বা হুশ হবে না, সাধারণ কাটের মতো দেখাবে। এগুলো শুধু ছোট কাটে (১ সেকেন্ড বা কম) কাজ করে।</p>
       <h3>আমার স্টাইল</h3>
       <p class="mu">সাইজ, ক্যাপশনের ডিজাইন, জুম, ফিল্টার, লোগো, মিউজিকের ভলিউম, প্রগ্রেস বার সব সেভ থাকবে। পরের ভিডিওতে নিজে থেকেই বসে যাবে।</p>
       <div class="row"><button class="chip" id="bStyleSave">এখনকার সেটিং সেভ করুন</button><button class="chip" id="bStyleDel">সেভ করা স্টাইল মুছুন</button></div>
@@ -264,6 +264,16 @@ body.camOn #toast{bottom:auto;top:96px}
       <label class="sl">ভলিউম <span id="vVol"></span><input type="range" id="vol" min="0" max="200" step="5" value="100"></label>
       <div class="row"><button class="chip" id="bMute">মিউট</button><button class="chip" id="bVol100">১০০%</button></div>
       <div class="tog"><span>ভয়েস পরিষ্কার ও সমান করুন<br><small class="mu">গুমগুম আওয়াজ কমায়, কথা স্পষ্ট করে, জোরে-আস্তে সমান রাখে</small></span><input type="checkbox" id="enh" checked></div>
+      <h3>নয়েজ কমানো (ফ্রি, ফোনেই হয়)</h3>
+      <p class="mu">ফ্যানের শোঁ শোঁ, ঘরের গুনগুন জাতীয় একটানা শব্দ কমায়। এক্সপোর্ট করা ভিডিওতে বসবে।</p>
+      <div class="row" id="dnRow"></div>
+      <div class="row"><button class="chip" id="bHearOrig">আসলটা শুনুন</button><button class="chip" id="bHearClean">পরিষ্কারটা শুনুন</button></div>
+      <p class="mu">প্লে-হেড যেখানে আছে সেখান থেকে ৬ সেকেন্ড শোনাবে।</p>
+      <h3>AI দিয়ে নয়েজ পুরো দূর (ElevenLabs)</h3>
+      <p class="mu">ফ্যান, গাড়ি, মানুষের কথা, প্রতিধ্বনি প্রায় পুরো দূর করে, শুধু আপনার গলা রাখে। খরচ মিনিটে প্রায় $0.12। ক্যাপশনের একই ElevenLabs চাবি লাগে।</p>
+      <div class="tog"><span>নতুন রেকর্ডে নিজে থেকে করবে</span><input type="checkbox" id="isoAuto"></div>
+      <button id="bIso" style="width:100%">এই ভিডিওতে এখনই করুন</button>
+      <div class="res" id="isoRes" hidden></div>
       <h3>ব্যাকগ্রাউন্ড মিউজিক</h3>
       <label class="file"><input type="file" id="fMusic" accept="audio/*" hidden>মিউজিক বাছাই করুন</label>
       <div id="musicBox" hidden>
@@ -295,7 +305,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>০:০০</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v10</b> · বিরতি: স্ক্রিনে ট্যাপ, বা বলুন "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v11</b> · বিরতি: স্ক্রিনে ট্যাপ, বা বলুন "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">জুম <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">ফোনের ক্যামেরায়</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -317,7 +327,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose">✕</button><b style="flex:1">আমার ভিডিও <small class="mu">v10</small></b><button id="libCam" class="pri">রেকর্ড</button></header>
+  <header><button id="libClose">✕</button><b style="flex:1">আমার ভিডিও <small class="mu">v11</small></b><button id="libCam" class="pri">রেকর্ড</button></header>
   <div id="libBody">
     <div class="row"><button id="bExAll" class="pri">রেডি সবগুলো এক্সপোর্ট</button><button id="bKeys" class="chip">API চাবি</button></div>
     <div id="keyBox" class="res" hidden>
@@ -377,7 +387,8 @@ const S = {
   flt: { p: 'none', b: 100, c: 100, s: 100 },
   vol: 1, enh: true, music: null, mvol: 0.2, duck: true,
   logo: null, logoUrl: null, lpos: 'tr', lsize: 16, lop: 90,
-  sm: { zoom: 'alt', za: 112, flash: 'big', wh: 'big', whv: 45 },
+  sm: { zoom: 'alt', za: 112, flash: 'none', wh: 'none', whv: 45 },
+  dn: 2,
   sil: { min: 0.5, thr: -40, pad: 0.1, auto: true },
   cap: { on: true, st: 'box', font: 'hind', size: 7.5, n: 3, hl: '#ffd400', y: 0.74 },
 };
@@ -413,16 +424,23 @@ function redo() { if (!redoS.length) return; undoS.push(snap()); restore(redoS.p
 
 /* ---------- layout ---------- */
 function layout() {
-  let t = 0, run = 0;
-  S.cuts = []; S.runs = [];
+  let t = 0, run = 0, zrun = 0;
+  S.cuts = []; S.runs = []; S.zruns = [];
   S.segs.forEach((s, i) => {
     s.t0 = t; t += (s.b - s.a) / spOf(s); s.t1 = t;
     if (i > 0) {
       const p = S.segs[i - 1];
       const disc = p.c !== s.c || Math.abs(s.a - p.b) > 0.02;
-      if (disc) { run++; const gap = p.c !== s.c ? 99 : Math.abs(s.a - p.b); S.cuts.push({ t: s.t0, big: gap >= 1.5 }); }
+      if (disc) {
+        run++; const gap = p.c !== s.c ? 99 : Math.abs(s.a - p.b);
+        // more than 1 s removed: a plain cut, no zoom change and no transition
+        const plain = gap > 1;
+        if (!plain) zrun++;
+        S.cuts.push({ t: s.t0, plain });
+      }
     }
-    s.run = run;
+    s.run = run; s.zrun = zrun;
+    if (!S.zruns[zrun]) S.zruns[zrun] = { t0: s.t0, t1: s.t1 }; else S.zruns[zrun].t1 = s.t1;
     if (!S.runs[run]) S.runs[run] = { t0: s.t0, t1: s.t1 }; else S.runs[run].t1 = s.t1;
     s.fin = i === 0 || S.segs[i - 1].run !== run;
   });
@@ -437,7 +455,7 @@ function segAt(t) {
 }
 const srcAt = (s, t) => s.a + (t - s.t0) * spOf(s);
 const tlOf = (s, src) => s.t0 + (src - s.a) / spOf(s);
-const cutOn = (mode, c) => mode === 'all' || (mode === 'big' && c.big);
+const cutOn = (mode, c) => mode !== 'none' && !c.plain;
 
 /* captions laid out on the timeline, following cuts and speed */
 function buildCaps() {
@@ -474,9 +492,9 @@ function fltStr() {
 function zoomAt(t, s) {
   const m = S.sm.zoom, k = S.sm.za / 100 - 1;
   if (!s || m === 'none') return 1;
-  const r = S.runs[s.run];
-  if (m === 'alt') return s.run % 2 ? 1 + k : 1;
-  if (m === 'punch') { if (s.run === 0) return 1; const d = (t - r.t0) / 0.45; if (d >= 1) return 1; const e = 1 - d; return 1 + k * e * e * (3 - 2 * e); }
+  const r = S.zruns[s.zrun] || { t0: s.t0, t1: s.t1 };
+  if (m === 'alt') return s.zrun % 2 ? 1 + k : 1;
+  if (m === 'punch') { if (s.zrun === 0) return 1; const d = (t - r.t0) / 0.45; if (d >= 1) return 1; const e = 1 - d; return 1 + k * e * e * (3 - 2 * e); }
   if (m === 'slow') { const len = Math.max(0.5, r.t1 - r.t0); return 1 + k * 0.6 * clamp((t - r.t0) / len, 0, 1); }
   return 1;
 }
@@ -662,7 +680,7 @@ function loop() {
     const n = S.segs[S.segs.indexOf(s) + 1];
     if (!n) { pause(); T = S.dur; render(); syncScroll(); updTime(); return; }
     T = n.t0;
-    if (n.run !== s.run && S.sm.wh !== 'none') { const c = S.cuts.find(c => Math.abs(c.t - n.t0) < 0.01); if (c && cutOn(S.sm.wh, c) && actx) addWhoosh(actx, actx.currentTime, S.sm.whv / 100); }
+    if (n.zrun !== s.zrun && S.sm.wh !== 'none') { const c = S.cuts.find(c => Math.abs(c.t - n.t0) < 0.01); if (c && cutOn(S.sm.wh, c) && actx) addWhoosh(actx, actx.currentTime, S.sm.whv / 100); }
     startSeg(n);
   }
   if (S.music) { const tgt = S.duck && voiceAt(T) ? 0.3 : 1; duckV += (tgt - duckV) * 0.12; S.music.el.volume = clamp(S.mvol * duckV, 0, 1); }
@@ -903,8 +921,8 @@ async function genEnv(c) {
 }
 
 /* ---------- captions: transcription ---------- */
-async function clipWav(c) {
-  const SR = 16000, sink = new MB.AudioBufferSink(c.at);
+async function clipWav(c, SR = 16000) {
+  const sink = new MB.AudioBufferSink(c.at);
   const oc = new OfflineAudioContext(1, Math.ceil(c.dur * SR) + SR, SR);
   for await (const w of sink.buffers()) { const s = oc.createBufferSource(); s.buffer = w.buffer; s.connect(oc.destination); s.start(Math.max(0, w.timestamp)); }
   const d = (await oc.startRendering()).getChannelData(0);
@@ -998,6 +1016,126 @@ $('trans').onclick = e => {
 };
 $('bWFix').onclick = () => { if (!selWord) return; const c = S.clips.find(x => x.id === selWord.c); c.words[selWord.i].w = $('wTxt').value.trim() || c.words[selWord.i].w; layout(); renderTrans(); render(); scheduleSave(); };
 $('bWCut').onclick = () => { if (!selWord) return; const c = S.clips.find(x => x.id === selWord.c), w = c.words[selWord.i]; pushUndo(); cutSource(c.id, w.s - 0.02, w.e + 0.02); selWord = null; $('wEd').hidden = true; changed(); toast('শব্দটা ভিডিও থেকে কাটা হয়েছে'); };
+
+/* ---------- noise reduction: spectral gating with a noise print taken from the quietest moments ---------- */
+function fft(re, im, inv) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (inv ? 2 : -2) * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), h = len >> 1;
+    for (let i = 0; i < n; i += len) {
+      let cr = 1, ci = 0;
+      for (let j = 0; j < h; j++) {
+        const a = i + j, b = a + h, xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr;
+        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+  if (inv) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+}
+const DN = [null, { a: 1.1, f: 0.3 }, { a: 1.7, f: 0.15 }, { a: 2.5, f: 0.07 }];
+function denoise(chs, sr, lvl) {
+  const P = DN[lvl]; if (!P) return chs;
+  const N = sr > 32000 ? 1024 : 512, H = N / 2, nb = N / 2 + 1, L = chs[0].length, nc = chs.length;
+  if (L < N * 6) return chs;
+  const win = new Float64Array(N); for (let i = 0; i < N; i++) win[i] = Math.sqrt(0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+  const F = Math.floor((L - N) / H) + 1, en = new Float64Array(F);
+  for (let f = 0; f < F; f++) { let e = 0; const o = f * H; for (let c = 0; c < nc; c++) { const d = chs[c]; for (let i = 0; i < N; i += 2) e += d[o + i] * d[o + i]; } en[f] = e; }
+  const q = Float64Array.from(en).sort()[Math.floor(F * 0.12)];
+  const noise = new Float64Array(nb), re = new Float64Array(N), im = new Float64Array(N); let cnt = 0;
+  for (let f = 0; f < F && cnt < 400; f++) {
+    if (en[f] > q) continue; const o = f * H;
+    for (let c = 0; c < nc; c++) { for (let i = 0; i < N; i++) { re[i] = chs[c][o + i] * win[i]; im[i] = 0; } fft(re, im, false); for (let k = 0; k < nb; k++) noise[k] += re[k] * re[k] + im[k] * im[k]; }
+    cnt += nc;
+  }
+  if (!cnt) return chs;
+  for (let k = 0; k < nb; k++) noise[k] /= cnt;
+  const out = chs.map(() => new Float32Array(L)), R = chs.map(() => new Float64Array(N)), I = chs.map(() => new Float64Array(N));
+  const pw = new Float64Array(nb), gain = new Float64Array(nb), prev = new Float64Array(nb).fill(1);
+  for (let f = 0; f < F; f++) {
+    const o = f * H; pw.fill(0);
+    for (let c = 0; c < nc; c++) { const r = R[c], m = I[c], d = chs[c]; for (let i = 0; i < N; i++) { r[i] = d[o + i] * win[i]; m[i] = 0; } fft(r, m, false); for (let k = 0; k < nb; k++) pw[k] += (r[k] * r[k] + m[k] * m[k]) / nc; }
+    for (let k = 0; k < nb; k++) { const g = Math.max(P.f, 1 - P.a * noise[k] / (pw[k] + 1e-12)); gain[k] = 0.55 * g + 0.45 * prev[k]; }
+    for (let k = 0; k < nb; k++) prev[k] = gain[k];
+    for (let k = 1; k < nb - 1; k++) pw[k] = (gain[k - 1] + 2 * gain[k] + gain[k + 1]) / 4;
+    pw[0] = gain[0]; pw[nb - 1] = gain[nb - 1];
+    for (let c = 0; c < nc; c++) {
+      const r = R[c], m = I[c];
+      for (let k = 0; k < nb; k++) { r[k] *= pw[k]; m[k] *= pw[k]; if (k > 0 && k < nb - 1) { r[N - k] *= pw[k]; m[N - k] *= pw[k]; } }
+      fft(r, m, true); const od = out[c];
+      for (let i = 0; i < N; i++) od[o + i] += r[i] * win[i];
+    }
+  }
+  return out;
+}
+// AI voice isolation (ElevenLabs): returns clean audio of the whole clip
+async function isolate(c, key) {
+  const wav = await clipWav(c, 44100);
+  const fd = new FormData(); fd.append('audio', wav, 'audio.wav');
+  let r;
+  try { r = await fetch('https://api.elevenlabs.io/v1/audio-isolation', { method: 'POST', headers: { 'xi-api-key': key }, body: fd }); }
+  catch { throw new Error(inClaude() ? 'NET_CLAUDE' : 'NET'); }
+  if (r.status === 401) throw new Error('KEY');
+  if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 140));
+  const b = await r.blob(); if (b.size < 1000) throw new Error('খালি উত্তর এসেছে');
+  return b;
+}
+async function isoBuffer(c) {
+  if (!c.iso) return null;
+  if (!c.isoBuf) { const ctx = getActx() || new OfflineAudioContext(1, 1, 44100); c.isoBuf = await ctx.decodeAudioData(await c.iso.arrayBuffer()); }
+  return c.isoBuf;
+}
+// read a stretch of a clip's sound as plain channel arrays (from the AI-cleaned copy when there is one)
+async function readAudio(c, a, b, useIso) {
+  const ib = useIso ? await isoBuffer(c) : null;
+  if (ib) {
+    const sr = ib.sampleRate, i0 = Math.max(0, Math.round(a * sr)), i1 = Math.min(ib.length, Math.round(b * sr));
+    return { sr, chs: [...Array(Math.min(2, ib.numberOfChannels)).keys()].map(ch => ib.getChannelData(ch).slice(i0, Math.max(i0 + 1, i1))), iso: true };
+  }
+  const chunks = []; for await (const w of new MB.AudioBufferSink(c.at).buffers(a, b)) chunks.push(w);
+  if (!chunks.length) return null;
+  const sr = chunks[0].buffer.sampleRate, nch = Math.min(2, chunks[0].buffer.numberOfChannels), L = Math.max(1, Math.ceil((b - a) * sr));
+  const chs = [...Array(nch).keys()].map(() => new Float32Array(L));
+  for (const w of chunks) {
+    let off = Math.round((w.timestamp - a) * sr), from = 0; if (off < 0) { from = -off; off = 0; }
+    for (let ch = 0; ch < nch; ch++) { const d = w.buffer.getChannelData(Math.min(ch, w.buffer.numberOfChannels - 1)); if (from >= d.length || off >= L) continue; chs[ch].set(d.subarray(from, Math.min(d.length, from + (L - off))), off); }
+  }
+  return { sr, chs, iso: false };
+}
+let hearSrc = null;
+async function hear(clean) {
+  const s = segAt(T); if (!s) return toast('আগে ভিডিও যোগ করুন'); const c = clipOf(s); if (!c.at) return toast('এই ভিডিওতে আওয়াজ নেই');
+  if (playing) pause(); try { hearSrc?.stop(); } catch { }
+  const a = getActx(); if (!a) return;
+  const src = srcAt(s, T), from = Math.max(0, src - 4), to = Math.min(c.dur, src + 6);
+  toast(clean ? 'পরিষ্কার করা হচ্ছে…' : 'চালানো হচ্ছে…', 1200);
+  const d = await readAudio(c, from, to, clean); if (!d) return;
+  let chs = d.chs; if (clean && !d.iso) chs = denoise(chs, d.sr, S.dn || 2);
+  const off = Math.round((src - from) * d.sr), ab = a.createBuffer(chs.length, Math.max(1, chs[0].length - off), d.sr);
+  chs.forEach((x, i) => ab.copyToChannel(x.subarray(off), i));
+  hearSrc = a.createBufferSource(); hearSrc.buffer = ab; hearSrc.connect(a.destination); hearSrc.start();
+}
+$('bHearOrig').onclick = () => hear(false);
+$('bHearClean').onclick = () => hear(true);
+$('isoAuto').checked = LS.get('ve-iso') === '1';
+$('isoAuto').onchange = e => LS.set('ve-iso', e.target.checked ? '1' : '0');
+$('bIso').onclick = async () => {
+  const key = getKey('ve-el-key') || $('elKey').value.trim(), res = $('isoRes'); res.hidden = false;
+  if (!key) { res.textContent = 'আগে "আমার ভিডিও" → "API চাবি"-তে ElevenLabs চাবি দিন।'; return; }
+  const todo = S.clips.filter(c => c.at && !c.iso && S.segs.some(s => s.c === c.id));
+  if (!todo.length) { res.textContent = S.clips.length ? 'এই ভিডিওতে আগেই করা হয়েছে।' : 'আগে ভিডিও যোগ করুন।'; return; }
+  $('bIso').disabled = true;
+  try {
+    for (const c of todo) {
+      res.textContent = 'AI দিয়ে নয়েজ দূর হচ্ছে… (এক মিনিটের ভিডিওতে প্রায় ২০-৪০ সেকেন্ড)';
+      c.iso = await isolate(c, key); c.isoBuf = null;
+      if (curRec && c.id === 'c-' + curRec.id) { curRec.iso = c.iso; saveRec(curRec); }
+    }
+    res.textContent = 'হয়ে গেছে। "পরিষ্কারটা শুনুন" চাপলে শুনতে পারবেন, এক্সপোর্টেও এটাই বসবে।';
+  } catch (e) { console.error(e); res.textContent = transErr(e).replace('ক্যাপশন হয়নি: ', 'হয়নি: '); }
+  finally { $('bIso').disabled = false; }
+};
 
 /* ---------- speed: pitch-preserving time stretch (WSOLA) ---------- */
 function stretch(chs, r, sr) {
@@ -1094,8 +1232,9 @@ function chips(id, items, cur, on) {
 }
 function renderStatic() {
   chips('zoomMode', [['none', 'জুম নেই'], ['alt', 'জাম্প জুম'], ['punch', 'পাঞ্চ জুম'], ['slow', 'ধীরে জুম']], S.sm.zoom, v => { S.sm.zoom = v; renderStatic(); render(); });
-  chips('flashMode', [['none', 'বন্ধ'], ['big', 'বড় বিরতিতে'], ['all', 'সব কাটে']], S.sm.flash, v => { S.sm.flash = v; renderStatic(); render(); });
-  chips('whMode', [['none', 'বন্ধ'], ['big', 'বড় বিরতিতে'], ['all', 'সব কাটে']], S.sm.wh, v => { S.sm.wh = v; renderStatic(); if (v !== 'none') { const a = getActx(); if (a) addWhoosh(a, a.currentTime + 0.02, S.sm.whv / 100); } });
+  chips('dnRow', [['0', 'বন্ধ'], ['1', 'হালকা'], ['2', 'মাঝারি'], ['3', 'বেশি']], String(S.dn), v => { S.dn = +v; renderStatic(); });
+  chips('flashMode', [['none', 'বন্ধ'], ['all', 'ছোট কাটগুলোতে']], S.sm.flash, v => { S.sm.flash = v; renderStatic(); render(); });
+  chips('whMode', [['none', 'বন্ধ'], ['all', 'ছোট কাটগুলোতে']], S.sm.wh, v => { S.sm.wh = v; renderStatic(); if (v !== 'none') { const a = getActx(); if (a) addWhoosh(a, a.currentTime + 0.02, S.sm.whv / 100); } });
   chips('ratioRow', RATIOS, S.ratio, v => { S.ratio = v; renderStatic(); sizeCanvas(); render(); });
   chips('fitRow', [['fill', 'ক্রপ করে ভরাট'], ['blur', 'ব্লার ব্যাকগ্রাউন্ড'], ['black', 'কালো ব্যাকগ্রাউন্ড']], S.fit, v => { S.fit = v; renderStatic(); render(); });
   chips('barRow', [['none', 'নেই'], ['top', 'উপরে'], ['bottom', 'নিচে']], S.bar, v => { S.bar = v; renderStatic(); render(); });
@@ -1175,10 +1314,10 @@ $('fLogo').onchange = async e => {
 $('bLogoDel').onclick = () => { S.logo = null; S.logoUrl = null; $('logoBox').hidden = true; render(); };
 
 /* ---------- brand style ---------- */
-function styleObj() { return { ratio: S.ratio, fit: S.fit, bar: S.bar, flt: S.flt, enh: S.enh, mvol: S.mvol, duck: S.duck, lpos: S.lpos, lsize: S.lsize, lop: S.lop, sm: S.sm, sil: { min: S.sil.min, pad: S.sil.pad }, cap: S.cap, logo: S.logoUrl, ex: { res: EX.res, fps: EX.fps, q: EX.q } }; }
+function styleObj() { return { ratio: S.ratio, fit: S.fit, bar: S.bar, flt: S.flt, enh: S.enh, dn: S.dn, mvol: S.mvol, duck: S.duck, lpos: S.lpos, lsize: S.lsize, lop: S.lop, sm: S.sm, sil: { min: S.sil.min, pad: S.sil.pad }, cap: S.cap, logo: S.logoUrl, ex: { res: EX.res, fps: EX.fps, q: EX.q } }; }
 function applyStyle(o) {
   for (const k of ['ratio', 'fit', 'bar', 'enh', 'mvol', 'duck', 'lpos', 'lsize', 'lop']) if (o[k] !== undefined) S[k] = o[k];
-  if (o.flt) S.flt = { ...S.flt, ...o.flt }; if (o.sm) S.sm = { ...S.sm, ...o.sm }; if (o.cap) S.cap = { ...S.cap, ...o.cap };
+  if (o.flt) S.flt = { ...S.flt, ...o.flt }; if (o.sm) { S.sm = { ...S.sm, ...o.sm }; for (const k of ['flash', 'wh']) if (S.sm[k] === 'big') S.sm[k] = 'none'; } if (o.dn !== undefined) S.dn = o.dn; if (o.cap) S.cap = { ...S.cap, ...o.cap };
   if (o.sil) Object.assign(S.sil, o.sil); if (o.ex) Object.assign(EX, o.ex);
   if (o.logo) setLogo(o.logo).catch(() => { });
   syncInputs(); renderStatic(); syncLabels(); sizeCanvas(); render();
@@ -1323,24 +1462,15 @@ async function renderAudio(prog) {
     for (const g of groups) {
       const c = clipOf(g.segs[0]); if (!c.at) { k += g.segs.length; continue; }
       if (EX.cancel) throw new Error('cancel');
-      const sink = new MB.AudioBufferSink(c.at), chunks = [];
-      for await (const w of sink.buffers(g.segs[0].a, g.last.b)) chunks.push(w);
-      if (!chunks.length) continue;
-      const sr = chunks[0].buffer.sampleRate, nch = Math.min(2, chunks[0].buffer.numberOfChannels);
+      prog(0.08 * k / S.segs.length, 'অডিও পরিষ্কার হচ্ছে…');
+      const g0 = g.segs[0].a, d = await readAudio(c, g0, g.last.b, true);
+      if (!d) { k += g.segs.length; continue; }
+      const sr = d.sr, nch = d.chs.length;
+      const gch = (!d.iso && S.dn > 0) ? denoise(d.chs, sr, S.dn) : d.chs;
       for (const s of g.segs) {
         k++;
-        const L = Math.max(1, Math.ceil((s.b - s.a) * sr)); let chs = [];
-        for (let ch = 0; ch < nch; ch++) chs.push(new Float32Array(L));
-        for (const w of chunks) {
-          if (w.timestamp + w.duration <= s.a || w.timestamp >= s.b) continue;
-          let off = Math.round((w.timestamp - s.a) * sr), from = 0;
-          if (off < 0) { from = -off; off = 0; }
-          for (let ch = 0; ch < nch; ch++) {
-            const d = w.buffer.getChannelData(Math.min(ch, w.buffer.numberOfChannels - 1));
-            if (from >= d.length || off >= L) continue;
-            chs[ch].set(d.subarray(from, Math.min(d.length, from + (L - off))), off);
-          }
-        }
+        const off = Math.max(0, Math.round((s.a - g0) * sr)), L = Math.max(1, Math.ceil((s.b - s.a) * sr));
+        let chs = gch.map(x => { const y = new Float32Array(L); y.set(x.subarray(off, Math.min(x.length, off + L))); return y; });
         const sp = spOf(s);
         if (sp !== 1) chs = stretch(chs, sp, sr);
         const ab = oc.createBuffer(nch, chs[0].length, sr);
@@ -1464,7 +1594,7 @@ const DB = {
   all() { return this.tx('readonly', s => s.getAll()); }, del(id) { return this.tx('readwrite', s => s.delete(id)); },
 };
 const RECS = new Map();
-const STLBL = { queued: ['লাইনে', 'work'], analyze: ['আওয়াজ মাপা হচ্ছে', 'work'], words: ['ক্যাপশন হচ্ছে', 'work'], ai: ['AI এডিট হচ্ছে', 'work'], color: ['রং ঠিক হচ্ছে', 'work'], ready: ['রেডি', 'ready'], exporting: ['এক্সপোর্ট হচ্ছে', 'work'], exported: ['এক্সপোর্ট হয়েছে', 'done'], error: ['সমস্যা', 'err'] };
+const STLBL = { queued: ['লাইনে', 'work'], analyze: ['আওয়াজ মাপা হচ্ছে', 'work'], iso: ['নয়েজ দূর হচ্ছে', 'work'], words: ['ক্যাপশন হচ্ছে', 'work'], ai: ['AI এডিট হচ্ছে', 'work'], color: ['রং ঠিক হচ্ছে', 'work'], ready: ['রেডি', 'ready'], exporting: ['এক্সপোর্ট হচ্ছে', 'work'], exported: ['এক্সপোর্ট হয়েছে', 'done'], error: ['সমস্যা', 'err'] };
 async function saveRec(r) { RECS.set(r.id, r); try { await DB.put(r); } catch (e) { console.error(e); toast('ফোনে জায়গা কম, ভিডিও সেভ হয়নি', 5000); } renderLib(); }
 const getKey = k => (LS.get(k) || '').trim();
 
@@ -1575,7 +1705,7 @@ async function kick() {
   if (qBusy || !MB) return; qBusy = true;
   try {
     for (;;) {
-      const r = [...RECS.values()].filter(x => ['queued', 'analyze', 'words', 'ai', 'color'].includes(x.status)).sort((a, b) => a.created - b.created)[0];
+      const r = [...RECS.values()].filter(x => ['queued', 'analyze', 'iso', 'words', 'ai', 'color'].includes(x.status)).sort((a, b) => a.created - b.created)[0];
       if (!r) break;
       await processRec(r);
     }
@@ -1590,6 +1720,10 @@ async function processRec(r) {
     if (!r.dur) { r.dur = await input.computeDuration(); r.w = vt.displayWidth; r.h = vt.displayHeight; }
     if (!r.thumb) r.thumb = await makeThumb(vt, r.dur);
     if (!r.env && at) { r.status = 'analyze'; await saveRec(r); r.env = await computeEnv(at, r.dur); r.thr = autoThr(r.env); }
+    if (at && !r.iso && LS.get('ve-iso') === '1' && getKey('ve-el-key')) {
+      r.status = 'iso'; await saveRec(r);
+      try { r.iso = await isolate({ at, dur: r.dur }, getKey('ve-el-key')); note('AI দিয়ে নয়েজ দূর করা হয়েছে'); } catch (e) { note('AI নয়েজ দূর হয়নি: ' + transErr(e).replace('ক্যাপশন হয়নি: ', '')); }
+    }
     const sil = { min: S.sil.min, pad: S.sil.pad };
     let keep = r.env ? silenceRanges(r.env, r.dur, r.thr, sil.min, sil.pad) : [[0, r.dur]];
     if (r.env && keep.length < 20) note(`চুপ অংশ কাটা হয়েছে`);
@@ -1645,7 +1779,7 @@ async function openRec(r, quiet) {
   const v = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(r.file);
   await once(v, 'loadeddata');
   v.addEventListener('seeked', () => { if (!playing) render(); });
-  const c = { id: 'c-' + r.id, name: r.name, file: r.file, input, vt, at, dur: r.dur, w: vt.displayWidth, h: vt.displayHeight, v, thumbs: [], tstep: 1, env: r.env || null, envBusy: false, words: r.words ? r.words.map(w => ({ ...w })) : null };
+  const c = { id: 'c-' + r.id, iso: r.iso || null, name: r.name, file: r.file, input, vt, at, dur: r.dur, w: vt.displayWidth, h: vt.displayHeight, v, thumbs: [], tstep: 1, env: r.env || null, envBusy: false, words: r.words ? r.words.map(w => ({ ...w })) : null };
   S.clips = [c]; S.segs = []; S.texts = [];
   const p = r.proj || { segs: [{ id: uid(), a: 0, b: r.dur, sp: 1 }], texts: [] };
   if (p.style) applyStyle(p.style);
