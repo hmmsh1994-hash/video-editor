@@ -255,8 +255,9 @@ body.camOn #toast{bottom:auto;top:96px}
     </div>
     <div class="pn" id="p-speed">
       <h3 id="spTarget">Speed</h3>
-      <p class="mu">Changes the real speed of the exported video. If a part is selected on the timeline only its speed changes, otherwise the whole video. Your voice keeps its normal pitch, it only gets faster or slower.</p>
-      <div class="row" id="spRow"></div>
+      <p class="mu">Changes the real speed of the exported video. Choose "All clips" to set every clip at once, or "Selected clip" to change only the clip you tapped on the timeline. Your voice keeps its normal pitch, it only gets faster or slower.</p>
+      <div class="row" id="spScope"></div>
+      <div class="row" id="spRow" style="margin-top:8px"></div>
     </div>
     <div class="pn" id="p-filter">
       <h3>Preset filters</h3><div class="row" id="presetRow"></div>
@@ -311,7 +312,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v26</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v27</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -333,7 +334,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v26</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v27</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -1204,15 +1205,21 @@ function stretch(chs, r, sr) {
   return out.map(o => o.subarray(0, Math.ceil(len / r)));
 }
 const SPEEDS = [0.5, 0.75, 1, 1.15, 1.25, 1.5, 2, 3];
+let spAll = true; // speed goes on every clip unless "Selected clip" is chosen
 function renderSpeed() {
-  const s = S.segs.find(x => x.id === selSeg);
-  $('spTarget').textContent = s ? 'Speed of selected part' : 'Speed of whole video';
-  const cur = s ? spOf(s) : (S.segs.length && S.segs.every(x => spOf(x) === spOf(S.segs[0])) ? spOf(S.segs[0]) : null);
+  const s = S.segs.find(x => x.id === selSeg), one = !spAll && s;
+  chips('spScope', [['all', `All clips (${S.segs.length})`], ['one', 'Selected clip']], one ? 'one' : 'all', v => {
+    if (v === 'one' && !s) return toast('First tap a clip on the timeline');
+    spAll = v === 'all'; renderSpeed();
+  });
+  $('spTarget').textContent = one ? 'Speed of selected clip' : 'Speed of all clips';
+  const cur = one ? spOf(s) : (S.segs.length && S.segs.every(x => spOf(x) === spOf(S.segs[0])) ? spOf(S.segs[0]) : null);
   chips('spRow', SPEEDS.map(v => [String(v), bn(v) + 'x']), String(cur), v => {
     pushUndo(); const sp = +v;
-    if (s) s.sp = sp; else S.segs.forEach(x => x.sp = sp);
+    if (one) s.sp = sp; else S.segs.forEach(x => x.sp = sp);
     const keep = segAt(T), loc = keep ? srcAt(keep, T) : 0;
     changed(); if (keep) seek(tlOf(keep, loc));
+    toast(one ? `Selected clip set to ${sp}x` : `All ${S.segs.length} clips set to ${sp}x`, 1500);
   });
 }
 
