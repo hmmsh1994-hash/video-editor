@@ -100,12 +100,14 @@ textarea,input[type=number],input[type=password],input[type=text]{width:100%;bac
 #camTime{position:absolute;top:58px;left:50%;transform:translateX(-50%);background:var(--ac);color:#fff;font-weight:700;padding:2px 12px;border-radius:12px;font-variant-numeric:tabular-nums}
 #camTime.pz{background:#666}
 #camMsg{position:absolute;left:16px;right:16px;top:40%;background:rgba(0,0,0,.75);padding:14px;border-radius:12px;text-align:center}
-.camBot{position:absolute;left:0;right:0;bottom:64px;display:flex;align-items:center;justify-content:space-around}
+.camCtl{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:12px;padding:28px 10px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b 35%)}
+.camHint{text-align:center;font-size:12px;color:#ccc;line-height:1.3}
+.camBot{display:flex;align-items:center;justify-content:space-around}
 .camBot button{background:rgba(0,0,0,.45);display:flex;flex-direction:column;align-items:center;font-size:12px;min-width:64px}
 #camRec{width:78px;height:78px;border-radius:50%;border:4px solid #fff;background:transparent;padding:0;display:grid;place-items:center;min-width:0}
 #camRec i{display:block;width:58px;height:58px;border-radius:50%;background:#ff2d2d;transition:all .2s}
 #camRec.on i{width:30px;height:30px;border-radius:6px}
-.camBot2{position:absolute;left:0;right:0;bottom:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.camBot2{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .camBot2 .chip{background:rgba(0,0,0,.55);cursor:pointer;display:inline-flex;align-items:center}
 #tp{position:absolute;left:0;right:0;top:56px;height:34%;overflow:hidden;background:rgba(0,0,0,.45);-webkit-mask-image:linear-gradient(#000 70%,#0000)}
 #tpIn{padding:12px 18px;font-size:24px;line-height:1.5;font-weight:700;white-space:pre-wrap}
@@ -120,6 +122,7 @@ textarea,input[type=number],input[type=password],input[type=text]{width:100%;bac
 .rc .row{margin:6px 0 0}.rc .row button,.rc .row .chip{min-height:34px;padding:4px 10px;font-size:13px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#fff;color:#111;padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;text-align:center}
 #toast.on{opacity:1}
+body.camOn #toast{bottom:auto;top:96px}
 #dlg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:40;padding:12px}
 #dlgIn{background:var(--pn);border:1px solid var(--ln);border-radius:16px;width:min(480px,100%);max-height:94dvh;overflow:auto;padding:16px 18px}
 #dlgIn h2{margin:0 0 6px;font-size:22px}
@@ -291,16 +294,18 @@ textarea,input[type=number],input[type=password],input[type=text]{width:100%;bac
   <div class="camTop"><button id="camClose">✕</button><span id="camQ"></span><button id="camLib">আমার ভিডিও</button></div>
   <div id="camTime" hidden>০:০০</div>
   <div id="camMsg" hidden></div>
+  <div class="camCtl">
+    <div class="camHint"><span id="camRes"></span>বিরতি: স্ক্রিনে ট্যাপ, বা বলুন "ক্যামেরা বন্ধ" … "চালু"</div>
+  <div class="camBot2">
+    <span class="chip" id="camZoomBox" hidden style="gap:6px">জুম <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
+    <button class="chip" id="bPhoneCam">ফোনের ক্যামেরায়</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
+    <label class="chip"><input type="file" id="fGal" accept="video/*" multiple hidden>গ্যালারি থেকে</label>
+      </div>
   <div class="camBot">
     <button id="camFlip" aria-label="ক্যামেরা ঘোরান"><svg class="i" viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg><span>ঘোরান</span></button>
     <button id="camRec" aria-label="রেকর্ড"><i></i></button>
     <button id="camTpBtn"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h10M4 18h8"/></svg><span>স্ক্রিপ্ট</span></button>
   </div>
-  <div class="camBot2">
-    <span class="chip" id="camZoomBox" hidden style="gap:6px">জুম <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
-    <button class="chip" id="bPhoneCam">ফোনের ক্যামেরায়</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
-    <label class="chip"><input type="file" id="fGal" accept="video/*" multiple hidden>গ্যালারি থেকে</label>
-    <span class="mu" style="width:100%;text-align:center;font-size:12px;color:#ccc"><span id="camRes"></span>বিরতি নিতে স্ক্রিনে ট্যাপ করুন, অথবা মুখে বলুন "ক্যামেরা বন্ধ" … "ক্যামেরা চালু"</span>
   </div>
   <div id="tpEd" hidden>
     <h3 style="margin:0 0 8px">স্ক্রিপ্ট (টেলিপ্রম্পটার)</h3>
@@ -1768,7 +1773,7 @@ async function setupZoom() {
   const tr = CAM.stream?.getVideoTracks()[0], box = $('camZoomBox'), sl = $('camZoom');
   let caps = {}; try { caps = tr?.getCapabilities?.() || {}; } catch { }
   const st = tr?.getSettings?.() || {};
-  $('camRes').textContent = st.width ? `ক্যামেরা ${st.width}×${st.height} · ` : '';
+  $('camRes').textContent = st.width ? `${st.width}×${st.height} · ` : '';
   if (!caps.zoom || !(caps.zoom.max > caps.zoom.min)) { box.hidden = true; return; }
   const z0 = clamp(1, caps.zoom.min, caps.zoom.max);
   try { await tr.applyConstraints({ advanced: [{ zoom: z0 }] }); } catch { }
@@ -1777,7 +1782,7 @@ async function setupZoom() {
   sl.oninput = () => { $('vCamZoom').textContent = bn((+sl.value).toFixed(1)) + 'x'; tr.applyConstraints({ advanced: [{ zoom: +sl.value }] }).catch(() => { }); };
 }
 async function openCam() {
-  $('cam').hidden = false; renderLib();
+  $('cam').hidden = false; document.body.classList.add('camOn'); renderLib();
   try { CAM.lock = await navigator.wakeLock?.request('screen'); } catch { }
   $('tpTxt').value = LS.get('ve-tp') || ''; $('tpOn').checked = LS.get('ve-tp-on') === '1'; $('tpSp').value = LS.get('ve-tp-sp') || 28; tpRender();
   await startStream();
@@ -1801,7 +1806,7 @@ function closeCam() {
   if (CAM.rec) stopRec();
   CAM.stream?.getTracks().forEach(t => t.stop()); CAM.stream = null; $('camV').srcObject = null;
   try { CAM.lock?.release(); } catch { } CAM.lock = null;
-  $('cam').hidden = true;
+  $('cam').hidden = true; document.body.classList.remove('camOn');
 }
 function startRec() {
   if (!CAM.stream) return toast('ক্যামেরা চালু নেই');
