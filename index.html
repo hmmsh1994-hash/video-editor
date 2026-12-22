@@ -92,7 +92,7 @@ textarea,input[type=number],input[type=password],input[type=text]{width:100%;bac
 .badge{position:absolute;top:2px;right:2px;background:var(--ac);color:#fff;border-radius:9px;font-size:11px;min-width:18px;padding:0 4px;line-height:18px}
 #bLib{position:relative}
 #cam{position:fixed;inset:0;background:#000;z-index:30;display:flex;flex-direction:column}
-#camV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#camV{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
 #camV.mir{transform:scaleX(-1)}
 .camTop{position:relative;display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(#000a,#0000)}
 .camTop button{background:rgba(0,0,0,.45)}
@@ -297,10 +297,10 @@ textarea,input[type=number],input[type=password],input[type=text]{width:100%;bac
     <button id="camTpBtn"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h10M4 18h8"/></svg><span>স্ক্রিপ্ট</span></button>
   </div>
   <div class="camBot2">
-    <button class="chip" id="camOri">৯:১৬</button>
+    <span class="chip" id="camZoomBox" hidden style="gap:6px">জুম <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <label class="chip"><input type="file" id="fCap" accept="video/*" capture="user" hidden>ফোনের ক্যামেরায়</label>
     <label class="chip"><input type="file" id="fGal" accept="video/*" multiple hidden>গ্যালারি থেকে</label>
-    <span class="mu" style="width:100%;text-align:center;font-size:12px;color:#ccc">বিরতি নিতে স্ক্রিনে ট্যাপ করুন, অথবা মুখে বলুন "ক্যামেরা বন্ধ" … "ক্যামেরা চালু"</span>
+    <span class="mu" style="width:100%;text-align:center;font-size:12px;color:#ccc"><span id="camRes"></span>বিরতি নিতে স্ক্রিনে ট্যাপ করুন, অথবা মুখে বলুন "ক্যামেরা বন্ধ" … "ক্যামেরা চালু"</span>
   </div>
   <div id="tpEd" hidden>
     <h3 style="margin:0 0 8px">স্ক্রিপ্ট (টেলিপ্রম্পটার)</h3>
@@ -1743,17 +1743,38 @@ function pickMime() {
 function camMsg(m) { const e = $('camMsg'); e.hidden = !m; e.textContent = m || ''; }
 async function startStream() {
   CAM.stream?.getTracks().forEach(t => t.stop());
-  const p = CAM.ori === 'p';
+  // Ask in the camera's own (landscape) terms and forbid cropping: the phone turns the picture
+  // upright itself when held upright. Asking for a tall 1080x1920 made Chrome cut a thin strip
+  // out of the middle of the wide sensor picture, which looked like a big zoom.
+  const audio = { echoCancellation: false, noiseSuppression: true, autoGainControl: true };
+  const tries = [
+    { facingMode: CAM.facing, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 }, resizeMode: { ideal: 'none' } },
+    { facingMode: CAM.facing, width: { ideal: 1280 }, height: { ideal: 720 }, resizeMode: { ideal: 'none' } },
+    { facingMode: CAM.facing },
+  ];
   try {
-    CAM.stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: CAM.facing, width: { ideal: p ? 1080 : 1920 }, height: { ideal: p ? 1920 : 1080 }, frameRate: { ideal: 30 } },
-      audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true },
-    });
+    let err = null;
+    for (const video of tries) { try { CAM.stream = await navigator.mediaDevices.getUserMedia({ video, audio }); break; } catch (e) { err = e; CAM.stream = null; } }
+    if (!CAM.stream) throw err;
     $('camV').srcObject = CAM.stream; $('camV').classList.toggle('mir', CAM.facing === 'user'); camMsg('');
+    await setupZoom();
   } catch (e) {
     console.warn(e); CAM.stream = null;
     camMsg(inClaude() ? 'Claude-এর ভেতরে ক্যামেরা চালু করা যায় না। নিচের "ফোনের ক্যামেরায়" চাপুন, অথবা অ্যাপের নিজস্ব ভার্সন খুলুন।' : 'ক্যামেরা চালু হয়নি। ব্রাউজারকে ক্যামেরা আর মাইক্রোফোনের অনুমতি দিন, তারপর আবার খুলুন।');
   }
+}
+// some phones open the camera already zoomed in: start at 1x (or the widest the lens allows) and offer a slider
+async function setupZoom() {
+  const tr = CAM.stream?.getVideoTracks()[0], box = $('camZoomBox'), sl = $('camZoom');
+  let caps = {}; try { caps = tr?.getCapabilities?.() || {}; } catch { }
+  const st = tr?.getSettings?.() || {};
+  $('camRes').textContent = st.width ? `ক্যামেরা ${st.width}×${st.height} · ` : '';
+  if (!caps.zoom || !(caps.zoom.max > caps.zoom.min)) { box.hidden = true; return; }
+  const z0 = clamp(1, caps.zoom.min, caps.zoom.max);
+  try { await tr.applyConstraints({ advanced: [{ zoom: z0 }] }); } catch { }
+  sl.min = caps.zoom.min; sl.max = Math.min(caps.zoom.max, 5); sl.step = caps.zoom.step || 0.1; sl.value = z0;
+  $('vCamZoom').textContent = bn((+z0).toFixed(1)) + 'x'; box.hidden = false;
+  sl.oninput = () => { $('vCamZoom').textContent = bn((+sl.value).toFixed(1)) + 'x'; tr.applyConstraints({ advanced: [{ zoom: +sl.value }] }).catch(() => { }); };
 }
 async function openCam() {
   $('cam').hidden = false; renderLib();
@@ -1771,7 +1792,7 @@ function startRec() {
   if (!CAM.stream) return toast('ক্যামেরা চালু নেই');
   const mime = pickMime();
   let rec;
-  try { rec = new MediaRecorder(CAM.stream, { mimeType: mime || undefined, videoBitsPerSecond: CAM.ori === 'p' ? 8e6 : 8e6, audioBitsPerSecond: 128000 }); }
+  try { rec = new MediaRecorder(CAM.stream, { mimeType: mime || undefined, videoBitsPerSecond: 8e6, audioBitsPerSecond: 128000 }); }
   catch { rec = new MediaRecorder(CAM.stream); }
   CAM.chunks = []; CAM.rec = rec;
   rec.ondataavailable = e => { if (e.data.size) CAM.chunks.push(e.data); };
@@ -1784,7 +1805,7 @@ function startRec() {
   };
   rec.start(1000);
   CAM.t0 = performance.now(); CAM.paused = false; CAM.pauseAt = 0; CAM.pausedMs = 0;
-  $('camRec').classList.add('on'); $('camTime').hidden = false; $('camFlip').disabled = $('camOri').disabled = true;
+  $('camRec').classList.add('on'); $('camTime').hidden = false; $('camFlip').disabled = true;
   CAM.timer = setInterval(() => { if (CAM.paused) return; const s = Math.floor((performance.now() - CAM.t0 - CAM.pausedMs) / 1000); $('camTime').textContent = bn(Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')); }, 250);
   tpStart();
 }
@@ -1800,12 +1821,11 @@ function stopRec() {
   if (CAM.paused) { CAM.paused = false; camMsg(''); $('camTime').classList.remove('pz'); }
   const rec = CAM.rec; if (!rec) return; CAM.rec = null;
   try { rec.stop(); } catch { }
-  clearInterval(CAM.timer); $('camRec').classList.remove('on'); $('camTime').hidden = true; $('camTime').textContent = '০:০০'; $('camFlip').disabled = $('camOri').disabled = false;
+  clearInterval(CAM.timer); $('camRec').classList.remove('on'); $('camTime').hidden = true; $('camTime').textContent = '০:০০'; $('camFlip').disabled = false;
   tpStop();
 }
 $('camRec').onclick = () => CAM.rec ? stopRec() : startRec();
 $('camFlip').onclick = () => { CAM.facing = CAM.facing === 'user' ? 'environment' : 'user'; $('fCap').setAttribute('capture', CAM.facing); startStream(); };
-$('camOri').onclick = () => { CAM.ori = CAM.ori === 'p' ? 'l' : 'p'; $('camOri').textContent = CAM.ori === 'p' ? '৯:১৬' : '১৬:৯'; startStream(); };
 $('camClose').onclick = closeCam;
 $('bCam').onclick = $('bCam2').onclick = openCam;
 for (const id of ['fCap', 'fGal']) $(id).onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) await addRecording(f, id === 'fCap' ? 'phone' : 'gallery'); toast(`${bn(fs.length)}টা ভিডিও লাইনে উঠেছে`); };
