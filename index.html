@@ -183,6 +183,9 @@ body.camOn #toast{bottom:auto;top:96px}
       <label class="sl">Cut silences longer than <span id="vSilMin"></span><input type="range" id="silMin" min="0.2" max="3" step="0.1" value="1"></label>
       <label class="sl">Silence level (higher cuts more) <span id="vSilThr"></span><input type="range" id="silThr" min="-65" max="-15" step="1" value="-40"></label>
       <label class="sl">Keep a little before/after each cut <span id="vSilPad"></span><input type="range" id="silPad" min="0.03" max="0.3" step="0.01" value="0.1"></label>
+      <h3>Faint sounds in pauses</h3>
+      <div class="row" id="faintRow"></div>
+      <p class="mu">"Cut" treats soft background talk, rustles and knocks in a pause as silence. If any of your own soft words get cut, choose "Keep".</p>
       <button id="bSil" style="width:100%">Cut silences only</button>
       <div class="res" id="silRes" hidden></div>
       <h3>Smooth cuts</h3>
@@ -307,7 +310,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v15</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v16</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -329,7 +332,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v15</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v16</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -391,7 +394,7 @@ const S = {
   logo: null, logoUrl: null, lpos: 'tr', lsize: 16, lop: 90,
   sm: { zoom: 'alt', za: 112, flash: 'none', wh: 'none', whv: 45 },
   dn: 2,
-  sil: { min: 1, thr: -40, pad: 0.1, auto: true },
+  sil: { min: 1, thr: -40, pad: 0.1, auto: true, strict: true },
   cap: { on: true, st: 'box', font: 'hind', size: 7.5, n: 3, hl: '#ffd400', y: 0.74 },
 };
 let T = 0, playing = false, pps = 60, selSeg = null, selTxt = null, selWord = null;
@@ -1251,6 +1254,7 @@ function chips(id, items, cur, on) {
 function renderStatic() {
   chips('zoomMode', [['none', 'No zoom'], ['alt', 'Jump zoom'], ['punch', 'Punch zoom'], ['slow', 'Slow zoom']], S.sm.zoom, v => { S.sm.zoom = v; renderStatic(); render(); });
   chips('dnRow', [['0', 'Off'], ['1', 'Light'], ['2', 'Medium'], ['3', 'Strong']], String(S.dn), v => { S.dn = +v; renderStatic(); });
+  chips('faintRow', [['cut', 'Cut'], ['keep', 'Keep']], S.sil.strict !== false ? 'cut' : 'keep', v => { S.sil.strict = v === 'cut'; renderStatic(); });
   chips('flashMode', [['none', 'Off'], ['all', 'On short cuts']], S.sm.flash, v => { S.sm.flash = v; renderStatic(); render(); });
   chips('whMode', [['none', 'Off'], ['all', 'On short cuts']], S.sm.wh, v => { S.sm.wh = v; renderStatic(); if (v !== 'none') { const a = getActx(); if (a) addWhoosh(a, a.currentTime + 0.02, S.sm.whv / 100); } });
   chips('ratioRow', RATIOS, S.ratio, v => { S.ratio = v; renderStatic(); sizeCanvas(); render(); });
@@ -1332,7 +1336,7 @@ $('fLogo').onchange = async e => {
 $('bLogoDel').onclick = () => { S.logo = null; S.logoUrl = null; $('logoBox').hidden = true; render(); };
 
 /* ---------- brand style ---------- */
-function styleObj() { return { ratio: S.ratio, fit: S.fit, bar: S.bar, flt: S.flt, enh: S.enh, dn: S.dn, mvol: S.mvol, duck: S.duck, lpos: S.lpos, lsize: S.lsize, lop: S.lop, sm: S.sm, sil: { min: S.sil.min, pad: S.sil.pad }, cap: S.cap, logo: S.logoUrl, ex: { res: EX.res, fps: EX.fps, q: EX.q } }; }
+function styleObj() { return { ratio: S.ratio, fit: S.fit, bar: S.bar, flt: S.flt, enh: S.enh, dn: S.dn, mvol: S.mvol, duck: S.duck, lpos: S.lpos, lsize: S.lsize, lop: S.lop, sm: S.sm, sil: { min: S.sil.min, pad: S.sil.pad, strict: S.sil.strict }, cap: S.cap, logo: S.logoUrl, ex: { res: EX.res, fps: EX.fps, q: EX.q } }; }
 function applyStyle(o) {
   for (const k of ['ratio', 'fit', 'bar', 'enh', 'mvol', 'duck', 'lpos', 'lsize', 'lop']) if (o[k] !== undefined) S[k] = o[k];
   if (o.flt) S.flt = { ...S.flt, ...o.flt }; if (o.sm) { S.sm = { ...S.sm, ...o.sm }; for (const k of ['flash', 'wh']) if (S.sm[k] === 'big') S.sm[k] = 'none'; } if (o.dn !== undefined) S.dn = o.dn; if (o.cap) S.cap = { ...S.cap, ...o.cap };
@@ -1731,17 +1735,38 @@ function autoThr(env) {
 }
 /* which 10 ms frames count as "quiet". Sound that never gets clearly loud (breath, fan, the phone
    raising its own gain in a pause) and a lone short noise inside a long pause (cough, knock) count as quiet too. */
+const HIREF = new WeakMap();
+// how loud the speaker's own voice usually is (90th percentile of the whole recording)
+function voiceRef(env) {
+  if (HIREF.has(env)) return HIREF.get(env);
+  const v = []; for (let k = 0; k < env.length; k += 3) if (env[k] > -99) v.push(env[k]);
+  v.sort((a, b) => a - b); const h = v.length > 50 ? v[Math.floor(v.length * 0.9)] : 0; HIREF.set(env, h); return h;
+}
 function quietMask(env, i0, i1, thr) {
-  const n = Math.max(0, i1 - i0), q = new Uint8Array(n), hi = thr + 5;
+  const strict = S.sil.strict !== false;
+  const n = Math.max(0, i1 - i0), q = new Uint8Array(n);
+  const need = strict ? Math.max(thr + 5, voiceRef(env) - 10) : thr + 5, minLoud = strict ? 8 : 4;
   for (let i = 0; i < n; i++) q[i] = (env[i0 + i] ?? -100) < thr ? 1 : 0;
-  const runs = []; // [start, end, quiet]
-  for (let i = 0; i < n;) { let j = i; while (j < n && q[j] === q[i]) j++; runs.push([i, j, q[i]]); i = j; }
+  const runs = []; // [start, end, quiet, loud frames]
+  for (let i = 0; i < n;) { let j = i, loud = 0; while (j < n && q[j] === q[i]) { if (!q[i] && (env[i0 + j] ?? -100) >= need) loud++; j++; } runs.push([i, j, q[i], loud]); i = j; }
   for (let k = 0; k < runs.length; k++) {
-    const [i, j, quiet] = runs[k]; if (quiet) continue;
-    const len = j - i; let loud = 0;
-    for (let x = i; x < j; x++) if ((env[i0 + x] ?? -100) >= hi) loud++;
+    const [i, j, quiet, loud] = runs[k]; if (quiet) continue;
+    const len = j - i;
     const qb = k > 0 ? runs[k - 1][1] - runs[k - 1][0] : 0, qa = k < runs.length - 1 ? runs[k + 1][1] - runs[k + 1][0] : 0;
-    if ((len < 6 && i > 0 && j < n) || loud < 4 || (len < 25 && qb >= 50 && qa >= 50)) q.fill(1, i, j);
+    if ((len < 6 && i > 0 && j < n) || loud < minLoud || (len < 25 && qb >= 50 && qa >= 50)) q.fill(1, i, j);
+  }
+  if (strict) {
+    // a short burst of sound inside a long pause (chair creak, a knock, a word from someone nearby) is not your speech
+    for (let i = 0; i < n;) {
+      if (q[i]) { i++; continue; }
+      let j = i, gap = 0, end = i;
+      while (j < n) { if (q[j]) { gap++; if (gap >= 30) break; } else { gap = 0; end = j + 1; } j++; }
+      let loud = 0; for (let x = i; x < end; x++) if (!q[x] && (env[i0 + x] ?? -100) >= need) loud++;
+      let qb = 0; for (let x = i - 1; x >= 0 && q[x]; x--) qb++;
+      let qa = 0; for (let x = end; x < n && q[x]; x++) qa++;
+      if (loud < 25 && (qb >= 50 || i === 0) && (qa >= 50 || end === n)) q.fill(1, i, end);
+      i = Math.max(end, i + 1);
+    }
   }
   return q;
 }
