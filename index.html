@@ -178,7 +178,7 @@ body.camOn #toast{bottom:auto;top:96px}
         <div class="res" id="autoRes" hidden></div>
       </div>
       <h3>চুপ থাকা অংশ অটো কাট</h3>
-      <label class="sl">কতক্ষণ চুপ থাকলে কাটবে <span id="vSilMin"></span><input type="range" id="silMin" min="0.2" max="2" step="0.1" value="0.5"></label>
+      <label class="sl">কতক্ষণ চুপ থাকলে কাটবে <span id="vSilMin"></span><input type="range" id="silMin" min="0.2" max="3" step="0.1" value="1"></label>
       <label class="sl">চুপ ধরার মাপ (বাড়ালে বেশি কাটবে) <span id="vSilThr"></span><input type="range" id="silThr" min="-65" max="-15" step="1" value="-40"></label>
       <label class="sl">কাটের আগে-পরে একটু রাখবে <span id="vSilPad"></span><input type="range" id="silPad" min="0.03" max="0.3" step="0.01" value="0.1"></label>
       <button id="bSil" style="width:100%">শুধু চুপ অংশ কাটুন</button>
@@ -301,11 +301,11 @@ body.camOn #toast{bottom:auto;top:96px}
 <div id="cam" hidden>
   <video id="camV" muted playsinline autoplay></video>
   <div id="tp" hidden><div id="tpIn"></div></div>
-  <div class="camTop"><button id="camClose">✕</button><span id="camQ"></span><button id="camLib">আমার ভিডিও</button></div>
+  <div class="camTop"><button id="camClose" aria-label="ফিরে যান">← ফিরুন</button><span id="camQ"></span><button id="camLib">আমার ভিডিও</button></div>
   <div id="camTime" hidden>০:০০</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v11</b> · বিরতি: স্ক্রিনে ট্যাপ, বা বলুন "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v12</b> · বিরতি: স্ক্রিনে ট্যাপ, বা বলুন "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">জুম <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">ফোনের ক্যামেরায়</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -327,9 +327,9 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose">✕</button><b style="flex:1">আমার ভিডিও <small class="mu">v11</small></b><button id="libCam" class="pri">রেকর্ড</button></header>
+  <header><button id="libClose" aria-label="ফিরে যান">← এডিটর</button><b style="flex:1">আমার ভিডিও <small class="mu">v12</small></b><button id="libCam" class="pri">রেকর্ড</button></header>
   <div id="libBody">
-    <div class="row"><button id="bExAll" class="pri">রেডি সবগুলো এক্সপোর্ট</button><button id="bKeys" class="chip">API চাবি</button></div>
+    <div class="row"><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ বাইরে থেকে ভিডিও যোগ</label><button id="bExAll" class="pri">রেডি সবগুলো এক্সপোর্ট</button><button id="bKeys" class="chip">API চাবি</button></div>
     <div id="keyBox" class="res" hidden>
       <label>ElevenLabs চাবি (ক্যাপশনের জন্য)<input type="password" id="elKey2" autocomplete="off" placeholder="sk_..."></label>
       <label style="display:block;margin-top:8px">Claude API চাবি (ভুল টেক বাছাই, হুক, পোস্টের লেখা)<input type="password" id="clKey" autocomplete="off" placeholder="sk-ant-..."></label>
@@ -389,7 +389,7 @@ const S = {
   logo: null, logoUrl: null, lpos: 'tr', lsize: 16, lop: 90,
   sm: { zoom: 'alt', za: 112, flash: 'none', wh: 'none', whv: 45 },
   dn: 2,
-  sil: { min: 0.5, thr: -40, pad: 0.1, auto: true },
+  sil: { min: 1, thr: -40, pad: 0.1, auto: true },
   cap: { on: true, st: 'box', font: 'hind', size: 7.5, n: 3, hl: '#ffd400', y: 0.74 },
 };
 let T = 0, playing = false, pps = 60, selSeg = null, selTxt = null, selWord = null;
@@ -621,7 +621,11 @@ let curSeg = null, curV = null;
 function render() {
   const s = segAt(T);
   if (!s) { cx.fillStyle = '#000'; cx.fillRect(0, 0, cv.width, cv.height); return; }
-  drawFrame(cx, cv.width, cv.height, T, vidSrc(clipOf(s).v), s);
+  const src = vidSrc(clipOf(s).v);
+  // while the next part is still loading, keep the last picture instead of flashing black
+  if (!src && render.had) return;
+  render.had = !!src;
+  drawFrame(cx, cv.width, cv.height, T, src, s);
 }
 function seek(t) {
   T = clamp(t, 0, S.dur);
@@ -1368,8 +1372,17 @@ $('bPlay').onclick = () => playing ? pause() : play();
 $('bSplit').onclick = split; $('bDel').onclick = del; $('bUndo').onclick = undo; $('bRedo').onclick = redo;
 $('bLeft').onclick = () => move(-1); $('bRight').onclick = () => move(1);
 $('bZi').onclick = () => zoomTl(1.6); $('bZo').onclick = () => zoomTl(1 / 1.6);
-$('fIn').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
-$('fAdd').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+// videos from outside are saved to "আমার ভিডিও" and auto-edited like recordings
+async function queueFiles(fs) {
+  if (!fs.length) return;
+  for (const f of fs) await addRecording(f, 'upload');
+  toast(`${bn(fs.length)}টা ভিডিও সেভ হয়ে অটো এডিটের লাইনে উঠেছে`, 3500);
+  openLib();
+}
+$('fIn').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; queueFiles(fs); };
+// inside the editor, "ভিডিও যোগ" joins clips; while a saved video is open, new files are saved as their own videos instead
+$('fAdd').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (curRec) queueFiles(fs); else addFiles(fs); };
+$('fLibAdd').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; queueFiles(fs); };
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); const fs = [...e.dataTransfer.files]; if (fs.length) addFiles(fs); });
 addEventListener('keydown', e => {
@@ -1395,7 +1408,7 @@ function exInfo() {
   $('exInfo').textContent = `আউটপুট: ${W}×${H} · ${fmt(S.dur)} · আনুমানিক ${bn(Math.max(1, Math.round(mb)))} MB` + (EX.res === 1080 ? '\n720p বাছাই করলে প্রায় দ্বিগুণ দ্রুত হবে।' : '');
 }
 function showDlg(which) { ['exSet', 'exRun', 'exDone'].forEach(k => $(k).hidden = k !== which); $('dlg').hidden = false; }
-$('bExport').onclick = () => { if (playing) pause(); renderStatic(); exInfo(); showDlg('exSet'); };
+$('bExport').onclick = () => { if (playing) pause(); renderStatic(); exInfo(); if ($('dlg').hidden) nav('dlg'); showDlg('exSet'); };
 $('bClose').onclick = $('bClose2').onclick = () => { $('dlg').hidden = true; $('outV').pause(); };
 $('bCancel').onclick = () => { EX.cancel = true; $('exStat').textContent = 'বাতিল হচ্ছে…'; };
 $('bGo').onclick = async () => {
@@ -1545,7 +1558,7 @@ async function exportVideo(prog) {
   const sinks = new Map();
   const sinkFor = c => { if (!sinks.has(c.id)) sinks.set(c.id, new MB.VideoSampleSink(c.vt)); return sinks.get(c.id); };
   const total = Math.max(1, Math.round(S.dur * fps)), t0 = performance.now();
-  let done = 0, last = null;
+  let done = 0, last = null, drewAny = false;
   const adapt = smp => ({ w: smp.displayWidth, h: smp.displayHeight, draw: (c, x, y, w, h) => smp.draw(c, x, y, w, h) });
   try {
     for (const g of groups) {
@@ -1561,7 +1574,8 @@ async function exportVideo(prog) {
         if (EX.cancel) { smp?.close(); throw new Error('cancel'); }
         if (smp && smp !== last) { last?.close(); last = smp; }
         const [n, s] = meta[idx++], t = n / fps;
-        drawFrame(ctx, W, H, t, last ? adapt(last) : null, s);
+        // never write a black frame at a cut: with no new picture yet, the previous frame stays
+        if (last || !drewAny) { drawFrame(ctx, W, H, t, last ? adapt(last) : null, s); drewAny = drewAny || !!last; }
         await vs.add(t, 1 / fps);
         await feed(Math.floor((t + 1) * 48000));
         done++;
@@ -1792,7 +1806,7 @@ async function openRec(r, quiet) {
   syncInputs(); renderStatic(); syncLabels();
   layout(); pps = clamp(tl.clientWidth * 1.2 / Math.max(1, S.dur), 6, 120);
   changed();
-  if (!quiet) { genThumbs(c); $('lib').hidden = true; $('cam').hidden || closeCam(); toast(r.name + ' খোলা হয়েছে'); }
+  if (!quiet) { genThumbs(c); if (!$('lib').hidden) nav('ed'); $('lib').hidden = true; $('cam').hidden || closeCam(); toast(r.name + ' খোলা হয়েছে'); }
 }
 let saveFn = null;
 function flushSave() { if (saveFn) { clearTimeout(saveT); const f = saveFn; saveFn = null; f(); } }
@@ -1847,7 +1861,15 @@ $('libList').onclick = async e => {
     RECS.delete(r.id); await DB.del(r.id); if (curRec?.id === r.id) curRec = null; renderLib(); toast('মুছে ফেলা হয়েছে');
   }
 };
-function openLib() { $('lib').hidden = false; const k1 = getKey('ve-el-key'), k2 = getKey('ve-cl-key'); $('elKey2').value = k1; $('clKey').value = k2; $('keyBox').hidden = !!(k1 && k2); renderLib(); }
+function nav(tag) { try { history.pushState({ tag }, ''); } catch { } }
+addEventListener('popstate', () => {
+  if (!$('dlg').hidden) { $('dlg').hidden = true; $('outV').pause(); }
+  else if (!$('tpEd').hidden) $('tpEd').hidden = true;
+  else if (!$('cam').hidden) closeCam();
+  else if (!$('lib').hidden) $('lib').hidden = true;
+  else { openLib(); }
+});
+function openLib() { if ($('lib').hidden) nav('lib'); $('lib').hidden = false; const k1 = getKey('ve-el-key'), k2 = getKey('ve-cl-key'); $('elKey2').value = k1; $('clKey').value = k2; $('keyBox').hidden = !!(k1 && k2); renderLib(); }
 $('bLib').onclick = $('bLib2').onclick = $('camLib').onclick = openLib;
 $('libClose').onclick = () => { $('lib').hidden = true; };
 $('libCam').onclick = () => { $('lib').hidden = true; openCam(); };
@@ -1920,6 +1942,7 @@ async function setupZoom() {
   sl.oninput = () => { $('vCamZoom').textContent = bn((+sl.value).toFixed(1)) + 'x'; tr.applyConstraints({ advanced: [{ zoom: +sl.value }] }).catch(() => { }); };
 }
 async function openCam() {
+  if ($('cam').hidden) nav('cam');
   $('cam').hidden = false; document.body.classList.add('camOn'); renderLib();
   try { CAM.lock = await navigator.wakeLock?.request('screen'); } catch { }
   $('tpTxt').value = LS.get('ve-tp') || ''; $('tpOn').checked = LS.get('ve-tp-on') === '1'; $('tpSp').value = LS.get('ve-tp-sp') || 28; tpRender();
@@ -2030,7 +2053,8 @@ async function bootRecs() {
 }
 
 /* ---------- boot ---------- */
-try { const st = LS.get('ve-style'); if (st) applyStyle(JSON.parse(st)); } catch { }
+try { const st = LS.get('ve-style'); if (st) { const o = JSON.parse(st); if (LS.get('ve-mig-sil1') !== '1' && o.sil) { o.sil.min = 1; LS.set('ve-style', JSON.stringify(o)); } applyStyle(o); } } catch { }
+LS.set('ve-mig-sil1', '1');
 $('elKey').value = LS.get('ve-el-key') || '';
 renderStatic(); syncInputs(); syncLabels(); changed(); openTab('auto'); $('panel').classList.add('closed');
 // installable app outside Claude
