@@ -183,7 +183,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </section>
 <aside id="side">
   <nav id="tabs">
-    <button data-t="auto">Auto Edit</button><button data-t="speed">Speed</button><button data-t="cap">Captions</button><button data-t="text">Text</button><button data-t="canvas">Size</button><button data-t="filter">Filter</button><button data-t="audio">Audio</button><button data-t="logo">Logo</button>
+    <button data-t="auto">Auto Edit</button><button data-t="speed">Speed</button><button data-t="trans">Transitions</button><button data-t="cap">Captions</button><button data-t="text">Text</button><button data-t="canvas">Size</button><button data-t="filter">Filter</button><button data-t="audio">Audio</button><button data-t="logo">Logo</button>
   </nav>
   <div id="panel" class="closed">
     <button id="pnHide" aria-label="Hide options"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>Hide</button>
@@ -205,12 +205,7 @@ body.camOn #toast{bottom:auto;top:96px}
       <h3>Smooth cuts</h3>
       <div class="row" id="zoomMode"></div>
       <label class="sl">Zoom amount <span id="vZa"></span><input type="range" id="za" min="103" max="130" step="1" value="112"></label>
-      <h3>Flash (white flash)</h3>
-      <div class="row" id="flashMode"></div>
-      <h3>Whoosh sound</h3>
-      <div class="row" id="whMode"></div>
-      <label class="sl">Whoosh volume <span id="vWhv"></span><input type="range" id="whv" min="10" max="100" step="5" value="45"></label>
-      <p class="mu">Cuts longer than 1 second get no zoom, flash or whoosh and look like a plain cut. These work only on short cuts (1 second or less).</p>
+      <p class="mu">Cuts longer than 1 second get no zoom and look like a plain cut. For flash, slide, glitch and sounds on cuts, open the "Transitions" tab.</p>
       <h3>My style</h3>
       <p class="mu">Size, caption design, zoom, filter, logo, music volume and progress bar are all saved and applied to your next videos automatically.</p>
       <div class="row"><button class="chip" id="bStyleSave">Save current settings</button><button class="chip" id="bStyleDel">Delete saved style</button></div>
@@ -265,6 +260,17 @@ body.camOn #toast{bottom:auto;top:96px}
         <h3>Animation</h3><div class="row" id="animRow"></div>
         <button id="bDelTxt" style="width:100%;margin-top:10px">Delete this text</button>
       </div>
+    </div>
+    <div class="pn" id="p-trans">
+      <h3>Transition on cuts</h3>
+      <div class="row" id="trType"></div>
+      <h3>Sound on cuts</h3>
+      <div class="row" id="trSfx"></div>
+      <label class="sl">Sound volume <span id="vWhv"></span><input type="range" id="whv" min="10" max="100" step="5" value="45"></label>
+      <h3>Which cuts</h3>
+      <div class="row" id="trWhere"></div>
+      <button id="bTrTry" style="width:100%;margin-top:10px">▶ See it at the next cut</button>
+      <p class="mu">Transitions and sounds are short (about a fifth of a second), the way reels use them in the middle of a sentence. Tap a sound to hear it.</p>
     </div>
     <div class="pn" id="p-speed">
       <h3 id="spTarget">Speed</h3>
@@ -325,7 +331,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v32</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v33</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -347,7 +353,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v32</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v33</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -413,6 +419,7 @@ const S = {
   vol: 1, enh: true, music: null, mvol: 0.2, duck: true,
   logo: null, logoUrl: null, lpos: 'tr', lsize: 16, lop: 90,
   sm: { zoom: 'alt', za: 112, flash: 'none', wh: 'none', whv: 45 },
+  tr: { type: 'none', sfx: 'none', where: 'all' },
   dn: 2,
   sil: { min: 0.5, thr: -40, pad: 0.1, auto: true, strict: true },
   cap: { on: true, st: 'box', font: 'hind', size: 7.5, n: 3, hl: '#ffd400', y: 0.74 },
@@ -523,6 +530,11 @@ function zoomAt(t, s) {
   if (m === 'slow') { const len = Math.max(0.5, r.t1 - r.t0); return 1 + k * 0.6 * clamp((t - r.t0) / len, 0, 1); }
   return 1;
 }
+const TRANS = [['none', 'None'], ['zoom', 'Zoom in'], ['flash', 'Flash'], ['slide', 'Slide'], ['glitch', 'Glitch'], ['blur', 'Blur'], ['shake', 'Shake']];
+const SFX = [['none', 'None'], ['whoosh', 'Whoosh'], ['swoosh', 'Swoosh'], ['pop', 'Pop'], ['click', 'Click'], ['glitch', 'Glitch'], ['hit', 'Hit']];
+const cutOK = c => S.tr.where === 'all' || !c.plain;
+// signed distance (seconds) from t to the nearest cut that gets a transition, or null
+function nearCut(t, win) { let best = null; for (const c of S.cuts) { if (!cutOK(c)) continue; const d = t - c.t; if (Math.abs(d) < win && (best === null || Math.abs(d) < Math.abs(best))) best = d; } return best; }
 const bgc = document.createElement('canvas'), bgx = bgc.getContext('2d');
 const hasFilter = 'filter' in CanvasRenderingContext2D.prototype;
 // src = { w, h, draw(ctx, x, y, w, h) }
@@ -545,10 +557,28 @@ function drawFrame(ctx, W, H, t, src, s) {
       ctx.drawImage(bgc, -W * 0.05, -H * 0.05, W * 1.1, H * 1.1);
       if (hasFilter) ctx.filter = 'none';
     }
-    const sc = (S.fit === 'fill' ? cover : contain) * z, dw = sw * sc, dh = sh * sc;
-    if (hasFilter && f) ctx.filter = f;
-    src.draw(ctx, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    // transition around a cut
+    const tt = S.tr.type, d = tt === 'none' || tt === 'flash' ? null : nearCut(t, 0.22);
+    let z2 = 1, ox = 0, oy = 0, bl = 0;
+    if (d !== null) {
+      const e = (1 - Math.abs(d) / 0.22) ** 2, u = W / 720;
+      if (tt === 'zoom') z2 = 1 + 0.16 * e;
+      else if (tt === 'slide') { ox = (d < 0 ? -1 : 1) * W * 0.45 * e; bl = 10 * e * u; }
+      else if (tt === 'blur') bl = 16 * e * u;
+      else if (tt === 'shake') { ox = Math.sin(t * 97) * W * 0.03 * e; oy = Math.cos(t * 83) * H * 0.02 * e; z2 = 1 + 0.05 * e; }
+    }
+    const sc = (S.fit === 'fill' ? cover : contain) * z * z2, dw = sw * sc, dh = sh * sc;
+    const fl = [f, bl > 0.3 && hasFilter ? `blur(${bl.toFixed(1)}px)` : ''].filter(Boolean).join(' ');
+    if (hasFilter && fl) ctx.filter = fl;
+    src.draw(ctx, (W - dw) / 2 + ox, (H - dh) / 2 + oy, dw, dh);
+    if (ox) src.draw(ctx, (W - dw) / 2 + ox - Math.sign(ox) * dw, (H - dh) / 2 + oy, dw, dh); // fill the gap the slide leaves
     if (hasFilter) ctx.filter = 'none';
+    if (d !== null && tt === 'glitch' && Math.abs(d) < 0.15) {
+      const k = Math.floor(t * 30); let r = k * 9301 + 49297;
+      const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+      for (let i = 0; i < 7; i++) { const y = rnd() * H, h = (0.03 + rnd() * 0.09) * H, dx = (rnd() - 0.5) * W * 0.12; ctx.drawImage(ctx.canvas, 0, y, W, h, dx, y, W, h); }
+      ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,0,90,.16)' : 'rgba(0,220,255,.16)'; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
+    }
   }
   drawLogo(ctx, W, H);
   drawTexts(ctx, W, H, t);
@@ -558,9 +588,8 @@ function drawFrame(ctx, W, H, t, src, s) {
     ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(0, S.bar === 'top' ? 0 : H - bh, W, bh);
     ctx.fillStyle = '#ff5a36'; ctx.fillRect(0, S.bar === 'top' ? 0 : H - bh, W * clamp(t / S.dur, 0, 1), bh);
   }
-  if (S.sm.flash !== 'none') {
-    let a = 0;
-    for (const c of S.cuts) { if (!cutOn(S.sm.flash, c)) continue; const d = Math.abs(t - c.t); if (d < 0.16) a = Math.max(a, 0.85 * (1 - d / 0.16) ** 2); }
+  if (S.tr.type === 'flash') {
+    const d = nearCut(t, 0.16), a = d === null ? 0 : 0.85 * (1 - Math.abs(d) / 0.16) ** 2;
     if (a > 0.01) { ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(0, 0, W, H); }
   }
   ctx.restore();
@@ -731,7 +760,7 @@ function loop() {
     const n = S.segs[S.segs.indexOf(s) + 1];
     if (!n) { pause(); T = S.dur; render(); syncScroll(); updTime(); return; }
     T = n.t0;
-    if (n.zrun !== s.zrun && S.sm.wh !== 'none') { const c = S.cuts.find(c => Math.abs(c.t - n.t0) < 0.01); if (c && cutOn(S.sm.wh, c) && actx) addWhoosh(actx, actx.currentTime, S.sm.whv / 100); }
+    if (S.tr.sfx !== 'none' && actx) { const c = S.cuts.find(c => Math.abs(c.t - n.t0) < 0.01); if (c && cutOK(c)) addSfx(actx, actx.currentTime, S.sm.whv / 100, S.tr.sfx); }
     startSeg(n);
   }
   if (S.music) { const tgt = S.duck && voiceAt(T) ? 0.3 : 1; duckV += (tgt - duckV) * 0.12; S.music.el.volume = clamp(S.mvol * duckV, 0, 1); }
@@ -789,6 +818,21 @@ function addWhoosh(ctx, st, vol, dest) {
   n.connect(f).connect(g).connect(dest || ctx.destination); n.start(st); n.stop(st + d);
 }
 
+// short sounds for cuts, all made on the phone (no files to download)
+const whiteCache = new WeakMap();
+function whiteNoise(ctx) { let b = whiteCache.get(ctx); if (!b) { b = ctx.createBuffer(1, Math.ceil(0.4 * ctx.sampleRate), ctx.sampleRate); const a = b.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; whiteCache.set(ctx, b); } return b; }
+function sfxEnv(ctx, st, peak, atk, dec, dest) { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(Math.max(0.001, peak), st + atk); g.gain.exponentialRampToValueAtTime(0.0001, st + atk + dec); g.connect(dest || ctx.destination); return g; }
+function addSfx(ctx, st, vol, kind, dest) {
+  st = Math.max(0, st);
+  if (kind === 'whoosh') return addWhoosh(ctx, st, vol, dest);
+  if (kind === 'swoosh') { const n = ctx.createBufferSource(); n.buffer = whiteNoise(ctx); const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(1200, st); f.frequency.exponentialRampToValueAtTime(7000, st + 0.25); n.connect(f).connect(sfxEnv(ctx, st, vol * 0.8, 0.12, 0.16, dest)); n.start(st); n.stop(st + 0.3); return; }
+  if (kind === 'pop') { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(950, st); o.frequency.exponentialRampToValueAtTime(170, st + 0.09); o.connect(sfxEnv(ctx, st, vol, 0.005, 0.11, dest)); o.start(st); o.stop(st + 0.13); return; }
+  if (kind === 'click') { for (const k of [0, 0.065]) { const n = ctx.createBufferSource(); n.buffer = whiteNoise(ctx); const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2200; n.connect(f).connect(sfxEnv(ctx, st + k, vol * (k ? 0.6 : 0.9), 0.002, 0.045, dest)); n.start(st + k); n.stop(st + k + 0.06); } return; }
+  if (kind === 'glitch') { const o = ctx.createOscillator(); o.type = 'square'; [880, 220, 1320, 440, 660, 330].forEach((fq, i) => o.frequency.setValueAtTime(fq, st + i * 0.028)); const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 0.7; o.connect(f).connect(sfxEnv(ctx, st, vol * 0.45, 0.004, 0.17, dest)); o.start(st); o.stop(st + 0.19); return; }
+  if (kind === 'hit') { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(120, st); o.frequency.exponentialRampToValueAtTime(42, st + 0.4); o.connect(sfxEnv(ctx, st, vol * 1.2, 0.004, 0.5, dest)); o.start(st); o.stop(st + 0.55); const n = ctx.createBufferSource(); n.buffer = whiteNoise(ctx); const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; n.connect(f).connect(sfxEnv(ctx, st, vol * 0.6, 0.002, 0.08, dest)); n.start(st); n.stop(st + 0.1); }
+}
+const sfxLead = k => k === 'whoosh' ? 0.3 : k === 'swoosh' ? 0.14 : 0.01; // start a little before the cut so the sound peaks on it
+
 /* ---------- timeline ---------- */
 const tl = $('tl'), tin = $('tlIn'), trk = $('trk'), txtTrk = $('txtTrk');
 let tlRaf = 0;
@@ -845,15 +889,20 @@ function trimStart(e, s, side) {
   e.stopPropagation(); e.preventDefault();
   if (playing) pause();
   pushUndo();
-  const c = clipOf(s), x0 = e.clientX, a0 = s.a, b0 = s.b, el = e.target;
-  el.setPointerCapture(e.pointerId);
-  el.onpointermove = ev => {
+  const c = clipOf(s), x0 = e.clientX, a0 = s.a, b0 = s.b, pid = e.pointerId;
+  // listen on the whole window: the timeline redraws while dragging, which replaces the handle itself
+  const move = ev => {
+    if (ev.pointerId !== pid) return;
     const dt = (ev.clientX - x0) / pps * spOf(s);
-    if (side === 'l') s.a = clamp(a0 + dt, 0, s.b - 0.1); else s.b = clamp(b0 + dt, s.a + 0.1, c.dur);
+    // a clip can grow back into the part that was cut away, but not into the next (or previous) piece of the same video
+    const i = S.segs.indexOf(s), pv = S.segs[i - 1], nx = S.segs[i + 1];
+    const lo = pv && pv.c === s.c && pv.b <= a0 + 0.001 ? pv.b : 0, hi = nx && nx.c === s.c && nx.a >= b0 - 0.001 ? nx.a : c.dur;
+    if (side === 'l') s.a = clamp(a0 + dt, lo, s.b - 0.1); else s.b = clamp(b0 + dt, s.a + 0.1, hi);
     layout(); T = side === 'l' ? s.t0 : s.t1 - 0.02;
     drawTimeline(); seek(T); meta();
   };
-  el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; changed(); };
+  const up = ev => { if (ev.pointerId !== pid) return; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); changed(); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }
 
 /* ---------- edit ops ---------- */
@@ -1316,8 +1365,9 @@ function renderStatic() {
   chips('zoomMode', [['none', 'No zoom'], ['alt', 'Jump zoom'], ['punch', 'Punch zoom'], ['slow', 'Slow zoom']], S.sm.zoom, v => { S.sm.zoom = v; renderStatic(); render(); });
   chips('dnRow', [['0', 'Off'], ['1', 'Light'], ['2', 'Medium'], ['3', 'Strong']], String(S.dn), v => { S.dn = +v; renderStatic(); });
   chips('faintRow', [['cut', 'Cut'], ['keep', 'Keep']], S.sil.strict !== false ? 'cut' : 'keep', v => { S.sil.strict = v === 'cut'; renderStatic(); });
-  chips('flashMode', [['none', 'Off'], ['all', 'On short cuts']], S.sm.flash, v => { S.sm.flash = v; renderStatic(); render(); });
-  chips('whMode', [['none', 'Off'], ['all', 'On short cuts']], S.sm.wh, v => { S.sm.wh = v; renderStatic(); if (v !== 'none') { const a = getActx(); if (a) addWhoosh(a, a.currentTime + 0.02, S.sm.whv / 100); } });
+  chips('trType', TRANS, S.tr.type, v => { S.tr.type = v; renderStatic(); render(); });
+  chips('trSfx', SFX, S.tr.sfx, v => { S.tr.sfx = v; renderStatic(); if (v !== 'none') { const a = getActx(); if (a) addSfx(a, a.currentTime + 0.03, S.sm.whv / 100, v); } });
+  chips('trWhere', [['all', 'All cuts'], ['short', 'Short cuts only (1 s or less)']], S.tr.where, v => { S.tr.where = v; renderStatic(); render(); });
   chips('ratioRow', RATIOS, S.ratio, v => { S.ratio = v; renderStatic(); sizeCanvas(); render(); });
   chips('fitRow', [['fill', 'Crop to fill'], ['blur', 'Blur background'], ['black', 'Black background']], S.fit, v => { S.fit = v; renderStatic(); render(); });
   chips('barRow', [['none', 'None'], ['top', 'Top'], ['bottom', 'Bottom']], S.bar, v => { S.bar = v; renderStatic(); render(); });
@@ -1397,10 +1447,12 @@ $('fLogo').onchange = async e => {
 $('bLogoDel').onclick = () => { S.logo = null; S.logoUrl = null; $('logoBox').hidden = true; render(); };
 
 /* ---------- brand style ---------- */
-function styleObj() { return { ratio: S.ratio, fit: S.fit, bar: S.bar, flt: S.flt, enh: S.enh, dn: S.dn, mvol: S.mvol, duck: S.duck, lpos: S.lpos, lsize: S.lsize, lop: S.lop, sm: S.sm, sil: { min: S.sil.min, pad: S.sil.pad, strict: S.sil.strict }, cap: S.cap, logo: S.logoUrl, ex: { res: EX.res, fps: EX.fps, q: EX.q } }; }
+function styleObj() { return { ratio: S.ratio, fit: S.fit, bar: S.bar, flt: S.flt, enh: S.enh, dn: S.dn, mvol: S.mvol, duck: S.duck, lpos: S.lpos, lsize: S.lsize, lop: S.lop, sm: S.sm, tr: S.tr, sil: { min: S.sil.min, pad: S.sil.pad, strict: S.sil.strict }, cap: S.cap, logo: S.logoUrl, ex: { res: EX.res, fps: EX.fps, q: EX.q } }; }
 function applyStyle(o) {
   for (const k of ['ratio', 'fit', 'bar', 'enh', 'mvol', 'duck', 'lpos', 'lsize', 'lop']) if (o[k] !== undefined) S[k] = o[k];
-  if (o.flt) S.flt = { ...S.flt, ...o.flt }; if (o.sm) { S.sm = { ...S.sm, ...o.sm }; for (const k of ['flash', 'wh']) if (S.sm[k] === 'big') S.sm[k] = 'none'; } if (o.dn !== undefined) S.dn = o.dn; if (o.cap) S.cap = { ...S.cap, ...o.cap };
+  if (o.flt) S.flt = { ...S.flt, ...o.flt }; if (o.sm) { S.sm = { ...S.sm, ...o.sm }; for (const k of ['flash', 'wh']) if (S.sm[k] === 'big') S.sm[k] = 'none'; }
+  if (o.tr) S.tr = { ...S.tr, ...o.tr }; else if (o.sm) { if (o.sm.flash === 'all') S.tr = { ...S.tr, type: 'flash', where: 'short' }; if (o.sm.wh === 'all') S.tr = { ...S.tr, sfx: 'whoosh', where: 'short' }; }
+  S.sm.flash = 'none'; S.sm.wh = 'none'; if (o.dn !== undefined) S.dn = o.dn; if (o.cap) S.cap = { ...S.cap, ...o.cap };
   if (o.sil) Object.assign(S.sil, o.sil); if (o.ex) Object.assign(EX, o.ex);
   if (o.logo) setLogo(o.logo).catch(() => { });
   syncInputs(); renderStatic(); syncLabels(); sizeCanvas(); render();
@@ -1446,6 +1498,11 @@ $('tabs').onclick = e => {
 };
 function closePanel() { $('panel').classList.add('closed'); document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on')); }
 $('pnHide').onclick = closePanel;
+$('bTrTry').onclick = () => {
+  const c = S.cuts.find(c => cutOK(c) && c.t > T + 0.3) || S.cuts.find(cutOK);
+  if (!c) return toast('This video has no cuts yet');
+  seek(Math.max(0, c.t - 1.2)); play();
+};
 
 /* ---------- buttons, keys, files ---------- */
 $('bPlay').onclick = () => playing ? pause() : play();
@@ -1630,7 +1687,7 @@ async function renderAudio(prog) {
     const fo = Math.min(1.5, S.dur / 3); g.gain.setTargetAtTime(0, Math.max(0, S.dur - fo), fo / 3);
     src.connect(g).connect(oc.destination); src.start(0); any = true;
   }
-  if (S.sm.wh !== 'none') for (const c of S.cuts) if (cutOn(S.sm.wh, c)) { addWhoosh(oc, Math.max(0, c.t - 0.3), S.sm.whv / 100); any = true; }
+  if (S.tr.sfx !== 'none') for (const c of S.cuts) if (cutOK(c)) { addSfx(oc, c.t - sfxLead(S.tr.sfx), S.sm.whv / 100, S.tr.sfx); any = true; }
   if (!any) return null;
   prog(0.1, 'Mixing audio…');
   const out = await oc.startRendering();
