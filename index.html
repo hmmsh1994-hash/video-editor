@@ -47,7 +47,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
 #ctrl{display:flex;align-items:center;gap:8px;padding:6px 10px;flex:none}
 #tm{font-variant-numeric:tabular-nums;color:var(--mu);font-size:14px;flex:1;text-align:right}
 #tlw{position:relative;flex:none;background:var(--pn)}
-#tl{height:104px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain;touch-action:pan-x}
+#tl{height:104px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain;touch-action:none}
 #tl::-webkit-scrollbar{display:none}
 #tlIn{height:100%;display:flex;flex-direction:column;justify-content:center;gap:6px;width:max-content}
 #trk{display:flex;height:60px}
@@ -322,7 +322,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v29</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v30</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -344,7 +344,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v29</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v30</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -1448,13 +1448,34 @@ $('bPlay').onclick = () => playing ? pause() : play();
 $('bSplit').onclick = split; $('bDel').onclick = del; $('bUndo').onclick = undo; $('bRedo').onclick = redo;
 $('bLeft').onclick = () => move(-1); $('bRight').onclick = () => move(1);
 $('bZi').onclick = () => zoomTl(1.6); $('bZo').onclick = () => zoomTl(1 / 1.6);
-// two fingers on the timeline: spread to make it bigger, pinch to make it smaller
+// the timeline handles fingers itself: one finger slides it, two fingers spread to make it bigger or pinch to make it smaller (same as + / -)
 {
-  let pinch = null; const gap = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
-  tl.addEventListener('touchstart', e => { if (e.touches.length === 2) { pinch = { d: gap(e), pps }; e.preventDefault(); } }, { passive: false });
-  tl.addEventListener('touchmove', e => { if (pinch && e.touches.length === 2) { e.preventDefault(); pps = clamp(pinch.pps * gap(e) / pinch.d, 4, 500); drawTimeline(); } }, { passive: false });
-  tl.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
-  tl.addEventListener('touchcancel', () => { pinch = null; });
+  let pinch = null, drag = null, glide = 0;
+  const gap = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+  const stopGlide = () => { cancelAnimationFrame(glide); glide = 0; };
+  tl.addEventListener('touchstart', e => {
+    if (e.target.closest('.h')) return; // trimming a clip edge
+    stopGlide();
+    if (e.touches.length >= 2) { pinch = { d: gap(e), pps }; drag = null; e.preventDefault(); }
+    else { const x = e.touches[0].clientX; drag = { x0: x, sl: tl.scrollLeft, moved: false, hist: [[performance.now(), x]] }; }
+  }, { passive: false });
+  tl.addEventListener('touchmove', e => {
+    if (pinch && e.touches.length >= 2) { e.preventDefault(); pps = clamp(pinch.pps * gap(e) / pinch.d, 4, 500); drawTimeline(); return; }
+    if (!drag || e.touches.length !== 1) return;
+    const x = e.touches[0].clientX;
+    if (!drag.moved && Math.abs(x - drag.x0) < 6) return;
+    drag.moved = true; e.preventDefault();
+    tl.scrollLeft = drag.sl - (x - drag.x0);
+    drag.hist.push([performance.now(), x]); if (drag.hist.length > 6) drag.hist.shift();
+  }, { passive: false });
+  const end = e => {
+    if (e.touches.length < 2) pinch = null;
+    if (e.touches.length || !drag) { if (!e.touches.length) drag = null; return; }
+    const h = drag.hist, a = h[0], b = h[h.length - 1]; let v = drag.moved && b[0] - a[0] > 0 ? (b[1] - a[1]) / (b[0] - a[0]) : 0; // px per ms
+    drag = null;
+    if (Math.abs(v) > 0.2) { let last = performance.now(); const step = now => { const dt = now - last; last = now; tl.scrollLeft -= v * dt; v *= Math.pow(0.995, dt); glide = Math.abs(v) > 0.03 ? requestAnimationFrame(step) : 0; }; glide = requestAnimationFrame(step); }
+  };
+  tl.addEventListener('touchend', end); tl.addEventListener('touchcancel', end);
   tl.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); zoomTl(Math.exp(-e.deltaY * 0.01)); } }, { passive: false });
 }
 // videos from outside are saved to "My videos" and auto-edited like recordings
