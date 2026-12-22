@@ -117,6 +117,7 @@ textarea,input[type=number],input[type=password],input[type=text]{width:100%;bac
 .rc{display:grid;grid-template-columns:96px 1fr;gap:10px;background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:10px;margin:10px 0}
 .rc img,.rc .ph{width:96px;height:96px;object-fit:cover;border-radius:8px;background:#000}
 .rc b{display:block;font-size:15px}
+.pbar{height:6px;background:var(--pn2);border-radius:4px;overflow:hidden;margin:4px 0}.pbar i{display:block;height:100%;background:var(--ac);transition:width .3s}
 .st{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--pn2);margin:2px 0}
 .st.ready{background:#0f5132;color:#d1fae5}.st.err{background:#5c1a1a;color:#fecaca}.st.done{background:#1e3a8a;color:#dbeafe}.st.work{background:#4a3410;color:#fde68a}
 .rc .row{margin:6px 0 0}.rc .row button,.rc .row .chip{min-height:34px;padding:4px 10px;font-size:13px}
@@ -305,7 +306,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>০:০০</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v12</b> · বিরতি: স্ক্রিনে ট্যাপ, বা বলুন "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v13</b> · বিরতি: স্ক্রিনে ট্যাপ, বা বলুন "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">জুম <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">ফোনের ক্যামেরায়</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -327,7 +328,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="ফিরে যান">← এডিটর</button><b style="flex:1">আমার ভিডিও <small class="mu">v12</small></b><button id="libCam" class="pri">রেকর্ড</button></header>
+  <header><button id="libClose" aria-label="ফিরে যান">← এডিটর</button><b style="flex:1">আমার ভিডিও <small class="mu">v13</small></b><button id="libCam" class="pri">রেকর্ড</button></header>
   <div id="libBody">
     <div class="row"><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ বাইরে থেকে ভিডিও যোগ</label><button id="bExAll" class="pri">রেডি সবগুলো এক্সপোর্ট</button><button id="bKeys" class="chip">API চাবি</button></div>
     <div id="keyBox" class="res" hidden>
@@ -1620,11 +1621,12 @@ async function addRecording(file, how) {
 }
 
 /* pure helpers used by the queue */
-async function computeEnv(at, dur) {
+async function computeEnv(at, dur, onp) {
   const W = 0.01, n = Math.ceil(dur / W) + 2, sum = new Float64Array(n), cnt = new Uint32Array(n);
   for await (const { buffer, timestamp } of new MB.AudioBufferSink(at).buffers()) {
     const sr = buffer.sampleRate, a = buffer.getChannelData(0), b = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null, ws = sr * W, base = timestamp * sr;
     for (let i = 0; i < a.length; i++) { const x = b ? (a[i] + b[i]) * 0.5 : a[i]; const k = ((base + i) / ws) | 0; if (k >= 0 && k < n) { sum[k] += x * x; cnt[k]++; } }
+    onp?.(clamp(timestamp / Math.max(dur, 0.1), 0, 1));
   }
   const db = new Float32Array(n);
   for (let k = 0; k < n; k++) db[k] = cnt[k] ? 10 * Math.log10(sum[k] / cnt[k] + 1e-10) : -100;
@@ -1725,18 +1727,31 @@ async function kick() {
     }
   } finally { qBusy = false; renderLib(); }
 }
+let libT = 0;
+function renderLibSoon() { if (!libT) libT = setTimeout(() => { libT = 0; renderLib(); }, 250); }
+function setPct(r, p) { r.pct = Math.max(r.pct || 0, Math.round(clamp(p, 0, 100))); renderLibSoon(); }
+// while waiting on an online service the bar creeps toward the end of that step, never past it
+async function creep(r, from, to, secs, job) {
+  setPct(r, from); const t0 = performance.now();
+  const iv = setInterval(() => { const k = (performance.now() - t0) / 1000 / secs; setPct(r, from + (to - from) * 0.9 * (1 - Math.exp(-2 * k))); }, 400);
+  try { return await job(); } finally { clearInterval(iv); setPct(r, to); }
+}
 async function processRec(r) {
   const note = m => { if (!r.notes.includes(m)) r.notes.push(m); };
+  r.pct = 0; setPct(r, 2);
+  const mins = () => Math.max(0.2, (r.dur || 30) / 60);
   try {
     const input = new MB.Input({ source: new MB.BlobSource(r.file), formats: MB.ALL_FORMATS });
     const vt = await input.getPrimaryVideoTrack(); if (!vt) throw new Error('ভিডিও পাওয়া যায়নি');
     const at0 = await input.getPrimaryAudioTrack(), at = at0 && (await at0.canDecode()) ? at0 : null;
     if (!r.dur) { r.dur = await input.computeDuration(); r.w = vt.displayWidth; r.h = vt.displayHeight; }
     if (!r.thumb) r.thumb = await makeThumb(vt, r.dur);
-    if (!r.env && at) { r.status = 'analyze'; await saveRec(r); r.env = await computeEnv(at, r.dur); r.thr = autoThr(r.env); }
+    setPct(r, 5);
+    if (!r.env && at) { r.status = 'analyze'; await saveRec(r); r.env = await computeEnv(at, r.dur, f => setPct(r, 5 + 20 * f)); r.thr = autoThr(r.env); }
+    setPct(r, 25);
     if (at && !r.iso && LS.get('ve-iso') === '1' && getKey('ve-el-key')) {
       r.status = 'iso'; await saveRec(r);
-      try { r.iso = await isolate({ at, dur: r.dur }, getKey('ve-el-key')); note('AI দিয়ে নয়েজ দূর করা হয়েছে'); } catch (e) { note('AI নয়েজ দূর হয়নি: ' + transErr(e).replace('ক্যাপশন হয়নি: ', '')); }
+      try { r.iso = await creep(r, 25, 45, 25 * mins(), () => isolate({ at, dur: r.dur }, getKey('ve-el-key'))); note('AI দিয়ে নয়েজ দূর করা হয়েছে'); } catch (e) { note('AI নয়েজ দূর হয়নি: ' + transErr(e).replace('ক্যাপশন হয়নি: ', '')); }
     }
     const sil = { min: S.sil.min, pad: S.sil.pad };
     let keep = r.env ? silenceRanges(r.env, r.dur, r.thr, sil.min, sil.pad) : [[0, r.dur]];
@@ -1745,14 +1760,14 @@ async function processRec(r) {
     const el = getKey('ve-el-key');
     if (at && !r.words && el) {
       r.status = 'words'; await saveRec(r);
-      try { r.words = await transcribe({ at, dur: r.dur }, el); } catch (e) { note(transErr(e)); }
+      try { r.words = await creep(r, 45, 70, 20 * mins(), () => transcribe({ at, dur: r.dur }, el)); } catch (e) { note(transErr(e)); }
     } else if (at && !r.words) note('ক্যাপশনের চাবি দেওয়া নেই');
     // AI edit
     const cl = getKey('ve-cl-key');
     if (r.words?.length && !r.ai && cl) {
       r.status = 'ai'; await saveRec(r);
       try {
-        r.ai = await aiEdit(r.words, cl);
+        r.ai = await creep(r, 70, 88, 12, () => aiEdit(r.words, cl));
         for (const [i, w] of r.ai.fix) if (r.words[i] && typeof w === 'string' && w.trim()) r.words[i].w = w.trim();
       } catch (e) { note('AI এডিট হয়নি: ' + transErr(e).replace('ক্যাপশন হয়নি: ', '')); }
     } else if (r.words?.length && !cl) note('AI এডিটের চাবি দেওয়া নেই');
@@ -1770,14 +1785,16 @@ async function processRec(r) {
     else if (at) note('মুখে বলা "ক্যামেরা বন্ধ/চালু" বুঝতে ক্যাপশনের চাবি লাগবে');
     keep = subtract(keep, cuts);
     if (!keep.length) keep = [[0, r.dur]];
+    setPct(r, 88);
     if (!r.flt) { r.status = 'color'; await saveRec(r); r.flt = await autoColor(vt, r.dur) || {}; }
+    setPct(r, 97);
     const style = (() => { try { return JSON.parse(LS.get('ve-style') || 'null'); } catch { return null; } })();
     const after = keep.reduce((t, [a, b]) => t + (b - a), 0);
     const texts = [];
     if (r.ai?.hook) texts.push({ id: uid(), text: r.ai.hook, s: 0, e: Math.min(after, 3), x: 0.5, y: 0.16, size: 8.5, col: '#111111', bg: '#ffd400', font: 'hind', anim: 'pop' });
     r.proj = { segs: keep.map(([a, b]) => ({ id: uid(), a, b, sp: 1 })), texts, flt: { p: style?.flt?.p || 'none', b: r.flt.b || 100, c: r.flt.c || 100, s: r.flt.s || 100 }, style, cap: !!r.words?.length };
     r.after = after;
-    r.status = 'ready'; await saveRec(r);
+    r.pct = 100; r.status = 'ready'; await saveRec(r);
   } catch (e) {
     console.error(e); r.status = 'error'; note(String(e.message || e)); await saveRec(r);
   }
@@ -1829,13 +1846,15 @@ function renderLib() {
   const L = [...RECS.values()].sort((a, b) => b.created - a.created);
   const work = L.filter(r => STLBL[r.status]?.[1] === 'work').length, ready = L.filter(r => r.status === 'ready').length;
   const badge = $('libBadge'); badge.hidden = !(work + ready); badge.textContent = bn(work + ready);
-  $('camQ').textContent = L.length ? `লাইনে ${bn(work)} · রেডি ${bn(ready)} · মোট ${bn(L.length)}` : 'রেকর্ড চাপুন';
+  const cur = L.find(r => ['analyze', 'iso', 'words', 'ai', 'color', 'exporting'].includes(r.status));
+  $('camQ').textContent = L.length ? `${cur ? `এডিট হচ্ছে ${bn(cur.pct || 0)}% · ` : ''}লাইনে ${bn(work)} · রেডি ${bn(ready)}` : 'রেকর্ড চাপুন';
   if ($('lib').hidden) return;
   $('libInfo').textContent = L.length ? `${bn(L.length)}টা ভিডিও · এডিট হচ্ছে ${bn(work)} · রেডি ${bn(ready)}` : 'এখনো কোনো ভিডিও নেই। রেকর্ড চাপুন।';
   $('libList').innerHTML = L.map(r => {
     const [lbl, cls] = STLBL[r.status] || ['?', ''];
     return `<div class="rc" data-id="${r.id}">${r.thumb ? `<img src="${r.thumb}" alt="">` : '<div class="ph"></div>'}<div>
-      <b>${esc(r.name)}</b><span class="st ${cls}">${lbl}</span>
+      <b>${esc(r.name)}</b><span class="st ${cls}">${lbl}${cls === 'work' ? ' ' + bn(r.pct || 0) + '%' : ''}</span>
+      ${cls === 'work' ? `<div class="pbar"><i style="width:${r.pct || 0}%"></i></div>` : ''}
       <div class="mu" style="margin:2px 0">${r.dur ? fmt(r.dur) : ''}${r.after ? ' → ' + fmt(r.after) : ''}${r.words ? ' · ক্যাপশন আছে' : ''}</div>
       ${r.ai?.hook ? `<div style="font-size:13px">হুক: ${esc(r.ai.hook)}</div>` : ''}
       ${r.notes?.length ? `<div class="mu" style="font-size:12px">${r.notes.map(esc).join(' · ')}</div>` : ''}
@@ -1886,7 +1905,8 @@ $('bExAll').onclick = async () => {
       i++; r.status = 'exporting'; await saveRec(r);
       try {
         await openRec(r, true); clearTimeout(saveT); saveFn = null; EX.cancel = false;
-        r.out = await exportVideo((p, m) => { $('libInfo').textContent = `${bn(i)}/${bn(L.length)} · ${r.name} · ${m}`; });
+        r.pct = 0;
+        r.out = await exportVideo((p, m) => { setPct(r, p * 100); $('libInfo').textContent = `${bn(i)}/${bn(L.length)} · ${r.name} · ${m}`; });
         r.status = 'exported';
       } catch (e) { console.error(e); r.status = 'ready'; r.notes = [...(r.notes || []), 'এক্সপোর্ট হয়নি: ' + (e.message || e)]; }
       await saveRec(r);
