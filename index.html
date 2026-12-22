@@ -311,7 +311,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v22</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v23</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -333,7 +333,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v22</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v23</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -903,7 +903,7 @@ function silenceCut(quiet) {
 }
 
 /* ---------- import ---------- */
-function once(el, ev) { return new Promise((res, rej) => { el.addEventListener(ev, res, { once: true }); el.addEventListener('error', () => rej(new Error('load')), { once: true }); }); }
+function once(el, ev, ms = 30000) { return new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('the phone took too long to load it')), ms); el.addEventListener(ev, () => { clearTimeout(t); res(); }, { once: true }); el.addEventListener('error', () => { clearTimeout(t); rej(new Error('this phone cannot play this video file')); }, { once: true }); }); }
 async function addFiles(files) {
   if (!MB) return toast('Editor is still loading, try again in a moment');
   for (const f of files) {
@@ -1460,7 +1460,9 @@ $('bGo').onclick = async () => {
     $('outV').src = URL.createObjectURL(blob);
     $('exSize').textContent = `${EX.name} · ${(blob.size / 1e6).toFixed(1)} MB · made in ${Math.round((performance.now() - t0) / 1000)} s`;
     $('saveMsg').textContent = '';
-    $('bShare').hidden = !canShareFiles(blob);
+    $('bShare').hidden = false;
+    // keep the finished video with its saved copy in "My videos", so it can be saved or shared from there later
+    if (curRec && S.clips.length === 1 && S.clips[0].id === 'c-' + curRec.id) { flushSave(); curRec.out = blob; curRec.status = 'exported'; saveRec(curRec); }
     showDlg('exDone');
   } catch (e) {
     console.error(e);
@@ -1489,6 +1491,7 @@ $('bSave').onclick = () => saveBlob(EX.blob, EX.name, m => { $('saveMsg').textCo
 const canShareFiles = b => { try { return !inClaude() && !!navigator.canShare?.({ files: [new File([b], 'video.mp4', { type: b.type || 'video/mp4' })] }); } catch { return false; } };
 async function shareVideo(blob, name, say) {
   const file = new File([blob], name.replace(/[^\w.-]+/g, '-'), { type: blob.type || 'video/mp4' });
+  if (inClaude()) return say('Sharing does not work inside Claude. Open the app\'s own link in Chrome to share, or tap "Save" and post it from Facebook → Create post/Reel → Gallery.');
   if (!canShareFiles(blob)) return say('This phone browser cannot share files directly. Tap "Save", then post it from Facebook → Create post/Reel → Gallery.');
   try { await navigator.share({ files: [file] }); }
   catch (e) {
@@ -2028,7 +2031,7 @@ function renderLib() {
         <button class="chip" data-a="del" style="margin-right:auto">${r._del ? 'Sure? Delete' : 'Delete'}</button>
         ${r.status === 'error' ? '<button class="chip" data-a="retry">Retry</button>' : ''}
         ${r.ai?.post ? '<button class="chip" data-a="post">Copy post text</button>' : ''}
-        ${r.out && canShareFiles(r.out) ? '<button class="chip" data-a="share">Share</button>' : ''}
+        ${r.out ? '<button class="chip" data-a="share">Share</button>' : ''}
         ${r.out ? '<button class="chip pri" data-a="save">Save</button>' : ''}
         ${['ready', 'exported', 'error'].includes(r.status) ? `<button class="chip${r.out ? '' : ' pri'}" data-a="open">Open</button>` : ''}
       </div></div></div>`;
@@ -2038,7 +2041,11 @@ $('libList').onclick = async e => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const r = RECS.get(b.closest('.rc').dataset.id); if (!r) return;
   const a = b.dataset.a;
-  if (a === 'open') openRec(r).catch(err => { console.error(err); toast('Could not open the video'); });
+  if (a === 'open') {
+    if (!(r.file instanceof Blob)) return toast('The original video is missing from phone storage, so it cannot be opened', 5000);
+    toast('Opening…', 1500);
+    openRec(r).catch(err => { console.error(err); toast('Could not open the video: ' + (err?.message || err), 6000); });
+  }
   else if (a === 'share') shareVideo(r.out, r.name.replace(/[^\w -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 6000));
   else if (a === 'save') saveBlob(r.out, r.name.replace(/[^\w\u0980-\u09FF -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 4000));
   else if (a === 'post') { try { await navigator.clipboard.writeText(r.ai.post); toast('Post text copied'); } catch { toast('Copy failed'); } }
