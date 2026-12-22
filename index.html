@@ -53,7 +53,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
 #txtTrk{position:relative;height:22px}
 .tb{position:absolute;top:0;height:22px;line-height:22px;border-radius:5px;background:#3d4380;font-size:12px;padding:0 6px;white-space:nowrap;overflow:hidden;cursor:pointer}
 .tb.sel{background:var(--ac)}
-#ph{position:absolute;left:50%;top:4px;bottom:4px;width:2px;margin-left:-1px;background:#fff;border-radius:2px;pointer-events:none;box-shadow:0 0 4px #000}
+#ph{position:absolute;left:50%;top:4px;bottom:4px;width:2px;margin-left:-1px;background:#fff;border-radius:2px;pointer-events:none;box-shadow:0 0 4px #000;z-index:5}
 #tools{display:flex;flex-direction:row-reverse;gap:4px;padding:8px 10px;overflow-x:auto;flex:none;scrollbar-width:none}
 #tools button,#tools label{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;min-width:48px;padding:6px 5px;background:transparent;cursor:pointer;border-radius:10px}
 #tools button:disabled{opacity:.35}
@@ -311,7 +311,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v19</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v21</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -333,7 +333,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v19</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v21</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -2236,6 +2236,17 @@ if (!inClaude() && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { r.update().catch(() => { }); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => { }); }); }).catch(() => { });
   }
 }
+/* keep the screen on the whole time the app is open (the phone turns it off again by itself once you leave the app) */
+const AWAKE = { lock: null, busy: false };
+async function stayAwake() {
+  if (AWAKE.lock || AWAKE.busy || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
+  AWAKE.busy = true;
+  try { AWAKE.lock = await navigator.wakeLock.request('screen'); AWAKE.lock.addEventListener('release', () => { AWAKE.lock = null; if (document.visibilityState === 'visible') setTimeout(stayAwake, 500); }); }
+  catch { } finally { AWAKE.busy = false; }
+}
+document.addEventListener('visibilitychange', stayAwake);
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, stayAwake, { passive: true });
+stayAwake();
 try { MB = await import(MB_URL); } catch (e) { $('loadMsg').textContent = 'Editor did not load. Check the internet and open the page again.'; console.error(e); }
 bootRecs();
 window.__VE = { markerCuts, RECS, kick, openRec, addRecording, silenceRanges, subtract, S, addFiles, silenceCut, exportVideo, EX, split, seek, get T() { return T; }, addText, layout, changed, parseSrt, fillerCut, stretch, buildCaps };
