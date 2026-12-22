@@ -33,7 +33,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0}
 #pv{flex:1;min-height:170px;display:flex;align-items:center;justify-content:center;background:#000;position:relative;padding:8px;overflow:hidden}
 #cv{max-width:100%;max-height:100%;display:block;touch-action:none;background:#000}
 #fsOv{display:none}
-#pv.fs{position:fixed;inset:0;z-index:45;padding:0}
+#pv.fs{position:fixed;inset:0;z-index:45;padding:0;height:100dvh}
 #pv.fs #fsOv{display:block;position:absolute;inset:0}
 #fsExit{position:absolute;top:12px;right:12px;background:rgba(0,0,0,.45);border-radius:50%;width:46px;height:46px;padding:0;display:flex;align-items:center;justify-content:center}
 #fsBar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:14px 16px;background:linear-gradient(transparent,rgba(0,0,0,.6));justify-content:flex-end;transition:opacity .3s}
@@ -322,7 +322,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v28</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v29</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -344,7 +344,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v28</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v29</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -736,27 +736,23 @@ function loop() {
   requestAnimationFrame(loop);
 }
 // full screen preview: tap the picture to play or pause; the controls fade while it plays
-let fsT = 0;
+let fsT = 0, skipPop = false;
 function fsShow() { $('fsBar').classList.remove('hide'); clearTimeout(fsT); if (playing) fsT = setTimeout(() => $('fsBar').classList.add('hide'), 2500); }
 async function fsEnter() {
   if (!S.segs.length) return toast('Add a video first');
   const pv = $('pv'); pv.classList.add('fs'); nav('fs');
-  try { await (pv.requestFullscreen || pv.webkitRequestFullscreen)?.call(pv); } catch { }
-  try { if (ratioVal() > 1.05) await screen.orientation?.lock?.('landscape'); } catch { }
   setPlayIcon(); updTime(); fsShow(); setTimeout(render, 60);
 }
 function fsLeave(fromBack) {
   const pv = $('pv'); if (!pv.classList.contains('fs')) return;
-  pv.classList.remove('fs'); try { screen.orientation?.unlock?.(); } catch { }
-  if (document.fullscreenElement || document.webkitFullscreenElement) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { } }
-  if (!fromBack && history.state?.tag === 'fs') history.back();
+  pv.classList.remove('fs');
+  if (!fromBack && history.state?.tag === 'fs') { skipPop = true; history.back(); }
   setTimeout(render, 60);
 }
 $('bFs').onclick = fsEnter;
 $('fsExit').onclick = e => { e.stopPropagation(); fsLeave(); };
 $('fsPlay').onclick = e => { e.stopPropagation(); playing ? pause() : play(); fsShow(); };
 $('fsOv').onclick = () => { playing ? pause() : play(); fsShow(); };
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) fsLeave(); });
 // listening speed: only for watching here, the exported video keeps its real speed
 const PVS = [1, 1.25, 1.5, 1.75, 2];
 let PV = PVS.includes(+LS.get('ve-pv')) ? +LS.get('ve-pv') : 1;
@@ -2116,6 +2112,7 @@ $('libList').onclick = async e => {
 };
 function nav(tag) { try { history.pushState({ tag }, ''); } catch { } }
 addEventListener('popstate', () => {
+  if (skipPop) { skipPop = false; return; }
   if ($('pv').classList.contains('fs')) fsLeave(true);
   else if (!$('dlg').hidden) { $('dlg').hidden = true; $('outV').pause(); }
   else if (!$('tpEd').hidden) $('tpEd').hidden = true;
