@@ -311,7 +311,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v21</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v22</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -333,7 +333,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v21</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v22</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -365,15 +365,20 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="exDone" hidden>
     <video id="outV" controls playsinline></video>
     <p class="mu" id="exSize"></p>
-    <div class="act" style="justify-content:flex-end"><button id="bClose2">Back to editor</button><button id="bShare" hidden>Share to WhatsApp/Facebook</button><button id="bSave" class="pri">Save to phone</button></div>
+    <div class="act" style="justify-content:flex-end"><button id="bClose2">Back to editor</button><button id="bShare" hidden>Share</button><button id="bSave" class="pri">Save to phone</button></div>
     <p class="mu" id="saveMsg"></p>
   </div>
 </div></div>
 <div id="toast"></div>
 
+<script type="importmap">{"imports":{"mediabunny":"https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs"}}</script>
 <script type="module">
 {
 const MB_URL = 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs';
+const AAC_URL = 'https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1.66.8/dist/bundles/mediabunny-aac-encoder.min.mjs';
+// many phones can't make AAC sound themselves; Facebook, WhatsApp and the gallery expect AAC in an MP4, so load an encoder for it when needed
+let aacP = null;
+function ensureAac() { return aacP ||= (async () => { try { if (await MB.canEncodeAudio('aac')) return; (await import(AAC_URL)).registerAacEncoder(); } catch (e) { console.warn('aac encoder', e); aacP = null; } })(); }
 let MB = null;
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -1455,8 +1460,7 @@ $('bGo').onclick = async () => {
     $('outV').src = URL.createObjectURL(blob);
     $('exSize').textContent = `${EX.name} · ${(blob.size / 1e6).toFixed(1)} MB · made in ${Math.round((performance.now() - t0) / 1000)} s`;
     $('saveMsg').textContent = '';
-    let canShare = false; try { canShare = !inClaude() && !!navigator.canShare?.({ files: [new File([blob], EX.name, { type: blob.type })] }); } catch { }
-    $('bShare').hidden = !canShare;
+    $('bShare').hidden = !canShareFiles(blob);
     showDlg('exDone');
   } catch (e) {
     console.error(e);
@@ -1481,7 +1485,18 @@ async function saveBlob(blob, name, say) {
   say('Download started. Find it in your Download folder.');
 }
 $('bSave').onclick = () => saveBlob(EX.blob, EX.name, m => { $('saveMsg').textContent = m; });
-$('bShare').onclick = async () => { try { await navigator.share({ files: [new File([EX.blob], EX.name, { type: EX.blob.type })] }); } catch { } };
+// share a finished video to Facebook, WhatsApp or any app through the phone's share menu
+const canShareFiles = b => { try { return !inClaude() && !!navigator.canShare?.({ files: [new File([b], 'video.mp4', { type: b.type || 'video/mp4' })] }); } catch { return false; } };
+async function shareVideo(blob, name, say) {
+  const file = new File([blob], name.replace(/[^\w.-]+/g, '-'), { type: blob.type || 'video/mp4' });
+  if (!canShareFiles(blob)) return say('This phone browser cannot share files directly. Tap "Save", then post it from Facebook → Create post/Reel → Gallery.');
+  try { await navigator.share({ files: [file] }); }
+  catch (e) {
+    if (e?.name === 'AbortError') return;
+    say(`Sharing did not work (${e?.name || 'error'}). Tap "Save", then post it from Facebook → Create post/Reel → Gallery.`);
+  }
+}
+$('bShare').onclick = () => shareVideo(EX.blob, EX.name, m => { $('saveMsg').textContent = m; });
 
 async function fontsReady() {
   const used = new Set(S.texts.map(x => x.font)); if (S.cap.on && S.capChunks.length) used.add(S.cap.font);
@@ -1560,6 +1575,7 @@ async function exportVideo(prog) {
     vcodec = await MB.getFirstEncodableVideoCodec(['vp9', 'vp8', 'av1'], { width: W, height: H }); fmtName = 'webm';
     if (!vcodec) throw new Error('This browser cannot export video. Use Chrome on your phone or computer.');
   }
+  if (fmtName === 'mp4') await ensureAac();
   const acodec = fmtName === 'mp4' ? await MB.getFirstEncodableAudioCodec(['aac', 'opus']) : await MB.getFirstEncodableAudioCodec(['opus', 'vorbis']);
   prog(0, 'Preparing audio…');
   const audio = acodec ? await renderAudio(prog) : null;
@@ -2012,6 +2028,7 @@ function renderLib() {
         <button class="chip" data-a="del" style="margin-right:auto">${r._del ? 'Sure? Delete' : 'Delete'}</button>
         ${r.status === 'error' ? '<button class="chip" data-a="retry">Retry</button>' : ''}
         ${r.ai?.post ? '<button class="chip" data-a="post">Copy post text</button>' : ''}
+        ${r.out && canShareFiles(r.out) ? '<button class="chip" data-a="share">Share</button>' : ''}
         ${r.out ? '<button class="chip pri" data-a="save">Save</button>' : ''}
         ${['ready', 'exported', 'error'].includes(r.status) ? `<button class="chip${r.out ? '' : ' pri'}" data-a="open">Open</button>` : ''}
       </div></div></div>`;
@@ -2022,6 +2039,7 @@ $('libList').onclick = async e => {
   const r = RECS.get(b.closest('.rc').dataset.id); if (!r) return;
   const a = b.dataset.a;
   if (a === 'open') openRec(r).catch(err => { console.error(err); toast('Could not open the video'); });
+  else if (a === 'share') shareVideo(r.out, r.name.replace(/[^\w -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 6000));
   else if (a === 'save') saveBlob(r.out, r.name.replace(/[^\w\u0980-\u09FF -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 4000));
   else if (a === 'post') { try { await navigator.clipboard.writeText(r.ai.post); toast('Post text copied'); } catch { toast('Copy failed'); } }
   else if (a === 'retry') { r.status = 'queued'; r.notes = []; await saveRec(r); kick(); }
