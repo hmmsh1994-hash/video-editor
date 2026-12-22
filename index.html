@@ -334,7 +334,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v35</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v36</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -356,7 +356,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v35</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v36</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -970,7 +970,7 @@ function silenceCut(quiet) {
       if (!q[i]) { i++; continue; }
       let j = i; while (j < q.length && q[j]) j++;
       const x0 = s.a + i * W, x1 = Math.min(s.b, s.a + j * W);
-      if (x1 - x0 >= min) { const c0 = x0 + (i > 0 ? pad : 0), c1 = x1 - (j < q.length ? pad : 0); if (c1 - c0 > 0.05) cutsHere.push([c0, c1]); }
+      if (x1 - x0 >= min) { const c0 = x0 + (i > 0 ? pad + TAIL : 0), c1 = x1 - (j < q.length ? pad : 0); if (c1 - c0 > 0.05) cutsHere.push([c0, c1]); }
       i = j;
     }
     let a = s.a;
@@ -1926,11 +1926,21 @@ function quietMask(env, i0, i1, thr) {
   for (let i = 0; i < n; i++) q[i] = (env[i0 + i] ?? -100) < thr ? 1 : 0;
   const runs = []; // [start, end, quiet, loud frames]
   for (let i = 0; i < n;) { let j = i, loud = 0; while (j < n && q[j] === q[i]) { if (!q[i] && (env[i0 + j] ?? -100) >= need) loud++; j++; } runs.push([i, j, q[i], loud]); i = j; }
+  const weak = [];
   for (let k = 0; k < runs.length; k++) {
     const [i, j, quiet, loud] = runs[k]; if (quiet) continue;
     const len = j - i;
     const qb = k > 0 ? runs[k - 1][1] - runs[k - 1][0] : 0, qa = k < runs.length - 1 ? runs[k + 1][1] - runs[k + 1][0] : 0;
-    if ((len < 6 && i > 0 && j < n) || loud < minLoud || (len < 25 && qb >= 50 && qa >= 50)) q.fill(1, i, j);
+    if ((len < 6 && i > 0 && j < n) || (len < 25 && qb >= 50 && qa >= 50)) q.fill(1, i, j);
+    else if (loud < minLoud) weak.push(runs[k]);
+  }
+  // a soft sound right next to clear speech is part of a sentence (a quiet word); far from speech it is background noise
+  const isSpeech = r => r && !r[2] && !weak.includes(r) && !q[r[0]];
+  for (const r of weak) {
+    const k = runs.indexOf(r); let near = false;
+    for (let m = k - 1, d = 0; m >= 0 && d <= 25; m--) { if (isSpeech(runs[m])) { near = true; break; } d += runs[m][1] - runs[m][0]; }
+    for (let m = k + 1, d = 0; !near && m < runs.length && d <= 25; m++) { if (isSpeech(runs[m])) { near = true; break; } d += runs[m][1] - runs[m][0]; }
+    if (!near) q.fill(1, r[0], r[1]);
   }
   if (strict) {
     // a short burst of sound inside a long pause (chair creak, a knock, a word from someone nearby) is not your speech
@@ -1945,8 +1955,17 @@ function quietMask(env, i0, i1, thr) {
       i = Math.max(end, i + 1);
     }
   }
+  // words fade out (and "স/শ" endings hiss quietly): keep a speech tail while the sound is still clearly above the room's noise
+  for (let i = 0; i < n;) {
+    if (!q[i]) { i++; continue; }
+    let j = i; while (j < n && q[j]) j++;
+    if (i > 0) for (let k = i; k < j && k - i < 35 && (env[i0 + k] ?? -100) >= thr - 8; k++) q[k] = 0;
+    if (j < n) for (let k = j - 1; k >= i && j - 1 - k < 10 && (env[i0 + k] ?? -100) >= thr - 8; k--) q[k] = 0;
+    i = j;
+  }
   return q;
 }
+const TAIL = 0.08; // extra time kept after speech stops, so the last word is never clipped
 function silenceRanges(env, dur, thr, min, pad) {
   const W = 0.01, n = Math.floor(dur / W), q = quietMask(env, 0, n, thr), keep = [];
   let a = 0;
@@ -1954,7 +1973,7 @@ function silenceRanges(env, dur, thr, min, pad) {
     if (!q[i]) { i++; continue; }
     let j = i; while (j < n && q[j]) j++;
     const x0 = i * W, x1 = Math.min(dur, j * W);
-    if (x1 - x0 >= min) { const c0 = x0 + (i > 0 ? pad : 0), c1 = x1 - (j < n ? pad : 0); if (c1 - c0 > 0.05) { if (c0 - a >= 0.12) keep.push([a, c0]); a = c1; } }
+    if (x1 - x0 >= min) { const c0 = x0 + (i > 0 ? pad + TAIL : 0), c1 = x1 - (j < n ? pad : 0); if (c1 - c0 > 0.05) { if (c0 - a >= 0.12) keep.push([a, c0]); a = c1; } }
     i = j;
   }
   if (dur - a >= 0.12) keep.push([a, dur]);
