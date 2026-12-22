@@ -298,7 +298,7 @@ textarea,input[type=number],input[type=password],input[type=text]{width:100%;bac
   </div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">জুম <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
-    <label class="chip"><input type="file" id="fCap" accept="video/*" capture="user" hidden>ফোনের ক্যামেরায়</label>
+    <button class="chip" id="bPhoneCam">ফোনের ক্যামেরায়</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
     <label class="chip"><input type="file" id="fGal" accept="video/*" multiple hidden>গ্যালারি থেকে</label>
     <span class="mu" style="width:100%;text-align:center;font-size:12px;color:#ccc"><span id="camRes"></span>বিরতি নিতে স্ক্রিনে ট্যাপ করুন, অথবা মুখে বলুন "ক্যামেরা বন্ধ" … "ক্যামেরা চালু"</span>
   </div>
@@ -1782,6 +1782,21 @@ async function openCam() {
   $('tpTxt').value = LS.get('ve-tp') || ''; $('tpOn').checked = LS.get('ve-tp-on') === '1'; $('tpSp').value = LS.get('ve-tp-sp') || 28; tpRender();
   await startStream();
 }
+// The phone's own camera app cannot open while this page holds the camera, so let go of it first,
+// then take it back when the person returns to the app.
+let phoneCamOut = false;
+function releaseCam() { CAM.stream?.getTracks().forEach(t => t.stop()); CAM.stream = null; $('camV').srcObject = null; }
+$('bPhoneCam').onclick = () => {
+  if (CAM.rec) return toast('আগে চলমান রেকর্ড থামান');
+  releaseCam(); phoneCamOut = true;
+  $('fCap').click();
+};
+function backFromPhoneCam() {
+  if (!phoneCamOut) return; phoneCamOut = false;
+  setTimeout(() => { if (!$('cam').hidden && !CAM.stream) startStream(); }, 600);
+}
+addEventListener('focus', backFromPhoneCam);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') backFromPhoneCam(); });
 function closeCam() {
   if (CAM.rec) stopRec();
   CAM.stream?.getTracks().forEach(t => t.stop()); CAM.stream = null; $('camV').srcObject = null;
@@ -1828,7 +1843,7 @@ $('camRec').onclick = () => CAM.rec ? stopRec() : startRec();
 $('camFlip').onclick = () => { CAM.facing = CAM.facing === 'user' ? 'environment' : 'user'; $('fCap').setAttribute('capture', CAM.facing); startStream(); };
 $('camClose').onclick = closeCam;
 $('bCam').onclick = $('bCam2').onclick = openCam;
-for (const id of ['fCap', 'fGal']) $(id).onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; for (const f of fs) await addRecording(f, id === 'fCap' ? 'phone' : 'gallery'); toast(`${bn(fs.length)}টা ভিডিও লাইনে উঠেছে`); };
+for (const id of ['fCap', 'fGal']) $(id).onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; if (id === 'fCap') backFromPhoneCam(); if (!fs.length) return; for (const f of fs) await addRecording(f, id === 'fCap' ? 'phone' : 'gallery'); toast(`${bn(fs.length)}টা ভিডিও লাইনে উঠেছে`); };
 // teleprompter
 let tpRaf = 0, tpY = 0, tpLast = 0;
 function tpRender() { $('tpIn').textContent = $('tpTxt').value; $('tp').hidden = !($('tpOn').checked && $('tpTxt').value.trim()); $('vTpSp').textContent = bn($('tpSp').value); $('tpIn').style.transform = 'translateY(0)'; tpY = 0; }
