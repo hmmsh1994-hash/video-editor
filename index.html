@@ -310,7 +310,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v16</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v17</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -332,7 +332,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v16</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v17</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -1393,9 +1393,10 @@ $('bZi').onclick = () => zoomTl(1.6); $('bZo').onclick = () => zoomTl(1 / 1.6);
 // videos from outside are saved to "My videos" and auto-edited like recordings
 async function queueFiles(fs) {
   if (!fs.length) return;
+  openLib();
+  toast(`Adding ${fs.length} video(s)…`, 2500);
   for (const f of fs) await addRecording(f, 'upload');
   toast(`${fs.length} video(s) saved and queued for auto edit`, 3500);
-  openLib();
 }
 $('fIn').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; queueFiles(fs); };
 // inside the editor, "Add video" joins clips; while a saved video is open, new files are saved as their own videos instead
@@ -1641,9 +1642,11 @@ const DB = {
   async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction(['videos', 'files'], mode), q = fn(t.objectStore('videos'), t.objectStore('files')); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); },
   async put(r) {
     const meta = { ...r }, todo = [];
+    for (const k in meta) if (k[0] === '_') delete meta[k];
     for (const k of BK) { const b = r[k]; delete meta[k]; if (b instanceof Blob) { if (!SAVED.has(b)) todo.push([k, b]); } else todo.push([k, null]); }
-    await this.tx('readwrite', (v, f) => { for (const [k, b] of todo) b ? f.put(b, r.id + ':' + k) : f.delete(r.id + ':' + k); v.put(meta); });
-    for (const [, b] of todo) if (b) SAVED.add(b);
+    for (const [, b] of todo) if (b) SAVED.add(b); // later saves skip it, even while this one is still writing
+    try { await this.tx('readwrite', (v, f) => { for (const [k, b] of todo) b ? f.put(b, r.id + ':' + k) : f.delete(r.id + ':' + k); v.put(meta); }); }
+    catch (e) { for (const [, b] of todo) if (b) SAVED.delete(b); throw e; }
   },
   async all() {
     let vs = [], keys = [], blobs = [];
@@ -1662,7 +1665,9 @@ const getKey = k => (LS.get(k) || '').trim();
 async function addRecording(file, how) {
   const d = new Date(), pad = n => String(n).padStart(2, '0');
   const r = { id: uid() + Date.now().toString(36), name: `Video ${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`, created: Date.now(), file, how, status: 'queued', notes: [] };
-  await saveRec(r); kick();
+  // show it and start editing right away; the copy into the phone's storage runs alongside
+  r._saving = true; RECS.set(r.id, r); renderLib(); kick();
+  try { await saveRec(r); } finally { r._saving = false; renderLib(); }
   return r;
 }
 
@@ -1988,7 +1993,7 @@ function renderLib() {
     return `<div class="rc" data-id="${r.id}">${r.thumb ? `<img src="${r.thumb}" alt="">` : '<div class="ph"></div>'}<div>
       <b>${esc(r.name)}</b><span class="st ${cls}">${lbl}${cls === 'work' ? ' ' + bn(r.pct || 0) + '%' : ''}</span>
       ${cls === 'work' ? `<div class="pbar"><i style="width:${r.pct || 0}%"></i></div>` : ''}
-      <div class="mu" style="margin:2px 0">${r.dur ? fmt(r.dur) : ''}${r.after ? ' → ' + fmt(r.after) : ''}${r.words ? ' · Captions' : ''}</div>
+      <div class="mu" style="margin:2px 0">${r.dur ? fmt(r.dur) : ''}${r.after ? ' → ' + fmt(r.after) : ''}${r.words ? ' · Captions' : ''}${r._saving ? ' · saving to phone…' : ''}</div>
       ${r.ai?.hook ? `<div style="font-size:13px">Hook: ${esc(r.ai.hook)}</div>` : ''}
       ${r.notes?.length ? `<div class="mu" style="font-size:12px">${r.notes.map(esc).join(' · ')}</div>` : ''}
       <div class="row" style="justify-content:flex-end">
