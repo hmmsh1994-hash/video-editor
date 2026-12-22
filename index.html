@@ -307,7 +307,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v14</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v15</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -329,7 +329,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v14</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v15</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -926,16 +926,7 @@ async function genThumbs(c) {
 }
 async function genEnv(c) {
   try {
-    let bp = null; const W = 0.01, n = Math.ceil(c.dur / W) + 2, sum = new Float64Array(n), cnt = new Uint32Array(n);
-    const sink = new MB.AudioBufferSink(c.at);
-    for await (const { buffer, timestamp } of sink.buffers()) {
-      const sr = buffer.sampleRate, a = buffer.getChannelData(0), b = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null, ws = sr * W, base = timestamp * sr;
-      if (!bp || bp.sr !== sr) bp = bandPass(sr);
-      for (let i = 0; i < a.length; i++) { const x = bp.f(b ? (a[i] + b[i]) * 0.5 : a[i]); const k = ((base + i) / ws) | 0; if (k >= 0 && k < n) { sum[k] += x * x; cnt[k]++; } }
-    }
-    const db = new Float32Array(n);
-    for (let k = 0; k < n; k++) db[k] = cnt[k] ? 10 * Math.log10(sum[k] / cnt[k] + 1e-10) : -100;
-    c.env = db;
+    const db = c.env = await computeEnv(c.at, c.dur);
     const vals = Array.from(db).filter(v => v > -99).sort((x, y) => x - y);
     if (vals.length > 50 && S.sil.auto) {
       const lo = vals[Math.floor(vals.length * 0.1)], hi = vals[Math.floor(vals.length * 0.9)];
@@ -1619,16 +1610,45 @@ async function exportVideo(prog) {
 }
 
 /* ================= recordings: storage, auto-edit queue, camera, library ================= */
+/* each video's big files (the video, the export, the AI-cleaned sound) are written once in their own store;
+   later saves only rewrite the small details, so progress updates don't copy the whole video again */
+const BK = ['file', 'out', 'iso'], SAVED = new WeakSet();
 const DB = {
   db: null,
   async open() {
     if (this.db) return this.db;
-    this.db = await new Promise((res, rej) => { const r = indexedDB.open('ve-db', 1); r.onupgradeneeded = () => r.result.createObjectStore('videos', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    this.db = await new Promise((res, rej) => {
+      const r = indexedDB.open('ve-db', 2);
+      r.onupgradeneeded = e => {
+        const db = r.result, t = r.transaction;
+        if (!db.objectStoreNames.contains('videos')) db.createObjectStore('videos', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
+        if (e.oldVersion >= 1) {
+          const vs = t.objectStore('videos'), fs = t.objectStore('files');
+          vs.openCursor().onsuccess = ev => { const c = ev.target.result; if (!c) return; const v = c.value; let ch = false;
+            for (const k of BK) if (v[k] instanceof Blob) { fs.put(v[k], v.id + ':' + k); delete v[k]; ch = true; }
+            if (ch) c.update(v); c.continue(); };
+        }
+      };
+      r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); }; r.onerror = () => rej(r.error);
+    });
     return this.db;
   },
-  async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('videos', mode), q = fn(t.objectStore('videos')); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); },
-  put(v) { return this.tx('readwrite', s => s.put(v)); }, get(id) { return this.tx('readonly', s => s.get(id)); },
-  all() { return this.tx('readonly', s => s.getAll()); }, del(id) { return this.tx('readwrite', s => s.delete(id)); },
+  async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction(['videos', 'files'], mode), q = fn(t.objectStore('videos'), t.objectStore('files')); t.oncomplete = () => res(q?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); },
+  async put(r) {
+    const meta = { ...r }, todo = [];
+    for (const k of BK) { const b = r[k]; delete meta[k]; if (b instanceof Blob) { if (!SAVED.has(b)) todo.push([k, b]); } else todo.push([k, null]); }
+    await this.tx('readwrite', (v, f) => { for (const [k, b] of todo) b ? f.put(b, r.id + ':' + k) : f.delete(r.id + ':' + k); v.put(meta); });
+    for (const [, b] of todo) if (b) SAVED.add(b);
+  },
+  async all() {
+    let vs = [], keys = [], blobs = [];
+    await this.tx('readonly', (v, f) => { v.getAll().onsuccess = e => vs = e.target.result; f.getAllKeys().onsuccess = e => keys = e.target.result; f.getAll().onsuccess = e => blobs = e.target.result; });
+    const m = new Map(vs.map(x => [x.id, x]));
+    keys.forEach((key, i) => { const at = String(key).lastIndexOf(':'), r = m.get(String(key).slice(0, at)), k = String(key).slice(at + 1); if (r && blobs[i]) { r[k] = blobs[i]; SAVED.add(blobs[i]); } });
+    return vs;
+  },
+  del(id) { return this.tx('readwrite', (v, f) => { v.delete(id); for (const k of BK) f.delete(id + ':' + k); }); },
 };
 const RECS = new Map();
 const STLBL = { queued: ['Queued', 'work'], analyze: ['Measuring sound', 'work'], iso: ['Removing noise', 'work'], words: ['Making captions', 'work'], ai: ['AI editing', 'work'], color: ['Fixing color', 'work'], ready: ['Ready', 'ready'], exporting: ['Exporting', 'work'], exported: ['Exported', 'done'], error: ['Problem', 'err'] };
@@ -1649,17 +1669,57 @@ function bandPass(sr) {
     const b = type === 'hp' ? [(1 + cs) / 2, -(1 + cs), (1 + cs) / 2] : [(1 - cs) / 2, 1 - cs, (1 - cs) / 2];
     return [b[0] / a0, b[1] / a0, b[2] / a0, -2 * cs / a0, (1 - al) / a0]; };
   const h = mk('hp', 150), l = mk('lp', Math.min(4000, sr * 0.45)); let x1 = 0, x2 = 0, y1 = 0, y2 = 0, u1 = 0, u2 = 0, z1 = 0, z2 = 0;
-  return { sr, f(x) { const y = h[0] * x + h[1] * x1 + h[2] * x2 - h[3] * y1 - h[4] * y2; x2 = x1; x1 = x; y2 = y1; y1 = y;
+  return { sr, h, l, f(x) { const y = h[0] * x + h[1] * x1 + h[2] * x2 - h[3] * y1 - h[4] * y2; x2 = x1; x1 = x; y2 = y1; y1 = y;
     const z = l[0] * y + l[1] * u1 + l[2] * u2 - l[3] * z1 - l[4] * z2; u2 = u1; u1 = y; z2 = z1; z1 = z; return z; } };
 }
 async function computeEnv(at, dur, onp) {
+  try { const e = await computeEnvFast(at, dur, onp); if (e) return e; } catch (e) { console.warn('fast env', e); }
   let bp = null; const W = 0.01, n = Math.ceil(dur / W) + 2, sum = new Float64Array(n), cnt = new Uint32Array(n);
   for await (const { buffer, timestamp } of new MB.AudioBufferSink(at).buffers()) {
     const sr = buffer.sampleRate, a = buffer.getChannelData(0), b = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null, ws = sr * W, base = timestamp * sr;
     if (!bp || bp.sr !== sr) bp = bandPass(sr);
-      for (let i = 0; i < a.length; i++) { const x = bp.f(b ? (a[i] + b[i]) * 0.5 : a[i]); const k = ((base + i) / ws) | 0; if (k >= 0 && k < n) { sum[k] += x * x; cnt[k]++; } }
+    for (let i = 0; i < a.length; i++) { const x = bp.f(b ? (a[i] + b[i]) * 0.5 : a[i]); const k = ((base + i) / ws) | 0; if (k >= 0 && k < n) { sum[k] += x * x; cnt[k]++; } }
     onp?.(clamp(timestamp / Math.max(dur, 0.1), 0, 1));
   }
+  const db = new Float32Array(n);
+  for (let k = 0; k < n; k++) db[k] = cnt[k] ? 10 * Math.log10(sum[k] / cnt[k] + 1e-10) : -100;
+  return db;
+}
+// faster path: feeds the sound straight to the phone's decoder and reads only the first channel
+async function computeEnvFast(at, dur, onp) {
+  if (!window.AudioDecoder) return null;
+  const cfg = await at.getDecoderConfig(); if (!cfg || !(await AudioDecoder.isConfigSupported(cfg)).supported) return null;
+  const W = 0.01, n = Math.ceil(dur / W) + 2, sum = new Float64Array(n), cnt = new Uint32Array(n);
+  let buf = new Float32Array(4096), st = null, err = null;
+  const eat = ad => {
+    try {
+      const sr = ad.sampleRate, fr = ad.numberOfFrames; if (buf.length < fr) buf = new Float32Array(fr);
+      ad.copyTo(buf, { planeIndex: 0, format: 'f32-planar' });
+      if (!st || st.sr !== sr) { const b = bandPass(sr); st = { sr, h: b.h, l: b.l, x1: 0, x2: 0, y1: 0, y2: 0, u1: 0, u2: 0, z1: 0, z2: 0 }; }
+      const h = st.h, l = st.l, ws = sr * W, base = ad.timestamp / 1e6 * sr;
+      let { x1, x2, y1, y2, u1, u2, z1, z2 } = st;
+      let k = Math.floor(base / ws), edge = (k + 1) * ws - base, acc = 0, c = 0;
+      for (let i = 0; i < fr; i++) {
+        if (i >= edge) { if (k >= 0 && k < n) { sum[k] += acc; cnt[k] += c; } acc = 0; c = 0; k++; edge += ws; }
+        const x = buf[i];
+        const y = h[0] * x + h[1] * x1 + h[2] * x2 - h[3] * y1 - h[4] * y2; x2 = x1; x1 = x; y2 = y1; y1 = y;
+        const z = l[0] * y + l[1] * u1 + l[2] * u2 - l[3] * z1 - l[4] * z2; u2 = u1; u1 = y; z2 = z1; z1 = z;
+        acc += z * z; c++;
+      }
+      if (k >= 0 && k < n) { sum[k] += acc; cnt[k] += c; }
+      Object.assign(st, { x1, x2, y1, y2, u1, u2, z1, z2 });
+    } finally { ad.close(); }
+  };
+  const dec = new AudioDecoder({ output: eat, error: e => { err = e; } });
+  dec.configure(cfg);
+  let last = 0;
+  for await (const p of new MB.EncodedPacketSink(at).packets()) {
+    if (err) throw err;
+    dec.decode(p.toEncodedAudioChunk());
+    if (dec.decodeQueueSize > 24) await new Promise(r => dec.addEventListener('dequeue', r, { once: true }));
+    if (p.timestamp - last > 2) { last = p.timestamp; onp?.(clamp(p.timestamp / Math.max(dur, 0.1), 0, 1)); }
+  }
+  await dec.flush(); dec.close(); if (err) throw err;
   const db = new Float32Array(n);
   for (let k = 0; k < n; k++) db[k] = cnt[k] ? 10 * Math.log10(sum[k] / cnt[k] + 1e-10) : -100;
   return db;
