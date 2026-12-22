@@ -310,7 +310,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v17</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v18</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -332,7 +332,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v17</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v18</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -718,7 +718,7 @@ function loop() {
   render(); syncScroll(); updTime();
   requestAnimationFrame(loop);
 }
-function setPlayIcon() { $('icPlay').innerHTML = playing ? '<path d="M7 4h4v16H7zM13 4h4v16h-4z" fill="currentColor"/>' : '<path d="M7 4v16l13-8z" fill="currentColor"/>'; }
+function setPlayIcon() { $('icPlay').innerHTML = playing ? '<rect x="5.5" y="4.5" width="4.5" height="15" rx="1.4" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4.5" height="15" rx="1.4" fill="currentColor" stroke="none"/>' : '<path d="M7 4v16l13-8z" fill="currentColor"/>'; }
 function updTime() { $('tm').textContent = fmt(T) + ' / ' + fmt(S.dur); }
 function voiceAt(t) {
   const s = segAt(t); if (!s) return false; const c = clipOf(s); if (!c.env) return false;
