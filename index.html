@@ -295,7 +295,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>০:০০</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span>বিরতি: স্ক্রিনে ট্যাপ, বা বলুন "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v9</b> · বিরতি: স্ক্রিনে ট্যাপ, বা বলুন "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">জুম <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">ফোনের ক্যামেরায়</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -317,7 +317,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose">✕</button><b style="flex:1">আমার ভিডিও</b><button id="libCam" class="pri">রেকর্ড</button></header>
+  <header><button id="libClose">✕</button><b style="flex:1">আমার ভিডিও <small class="mu">v9</small></b><button id="libCam" class="pri">রেকর্ড</button></header>
   <div id="libBody">
     <div class="row"><button id="bExAll" class="pri">রেডি সবগুলো এক্সপোর্ট</button><button id="bKeys" class="chip">API চাবি</button></div>
     <div id="keyBox" class="res" hidden>
@@ -1876,7 +1876,11 @@ renderStatic(); syncInputs(); syncLabels(); changed(); openTab('auto'); $('panel
 // installable app outside Claude
 if (!inClaude() && location.protocol === 'https:') {
   const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.append(l);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator) {
+    const hadCtl = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { r.update().catch(() => { }); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => { }); }); }).catch(() => { });
+  }
 }
 try { MB = await import(MB_URL); } catch (e) { $('loadMsg').textContent = 'এডিটর লোড হয়নি। ইন্টারনেট চেক করে পেজটা আবার খুলুন।'; console.error(e); }
 bootRecs();
