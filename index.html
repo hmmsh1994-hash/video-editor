@@ -334,7 +334,7 @@ body.camOn #toast{bottom:auto;top:96px}
   <div id="camTime" hidden>0:00</div>
   <div id="camMsg" hidden></div>
   <div class="camCtl">
-    <div class="camHint"><span id="camRes"></span><b>v36</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
+    <div class="camHint"><span id="camRes"></span><b>v37</b> · Pause: tap the screen, or say "ক্যামেরা বন্ধ" … "চালু"</div>
   <div class="camBot2">
     <span class="chip" id="camZoomBox" hidden style="gap:6px">Zoom <input type="range" id="camZoom" style="width:110px;height:24px"> <b id="vCamZoom"></b></span>
     <button class="chip" id="bPhoneCam">Phone camera</button><input type="file" id="fCap" accept="video/*" capture="user" hidden>
@@ -356,7 +356,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v36</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v37</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -2044,6 +2044,51 @@ async function makeThumb(vt, dur) {
   try { const w = await new MB.CanvasSink(vt, { width: 192 }).getCanvas(Math.min(1, dur / 2)); if (!w) return null; const c = document.createElement('canvas'); c.width = w.canvas.width; c.height = w.canvas.height; c.getContext('2d').drawImage(w.canvas, 0, 0); return c.toDataURL('image/jpeg', 0.7); } catch { return null; }
 }
 
+/* repair a video whose first part (the file header) is missing, using the header of another
+   video recorded the same way (same app, same camera, same picture size) */
+const noHead = r => r.noHead || /moov/i.test((r.notes || []).join(' '));
+async function topBoxes(blob, max = 80) {
+  const out = []; let i = 0;
+  while (i + 8 <= blob.size && out.length < max) {
+    const h = new DataView(await blob.slice(i, i + 16).arrayBuffer());
+    let s = h.getUint32(0); const t = String.fromCharCode(h.getUint8(4), h.getUint8(5), h.getUint8(6), h.getUint8(7));
+    if (s === 1 && h.byteLength >= 16) s = Number(h.getBigUint64(8)); else if (s === 0) s = blob.size - i;
+    if (s < 8) break; out.push({ t, i, s }); i += s;
+  }
+  return out;
+}
+async function repairRec(r, onp) {
+  // the saved part may not start exactly at a box: skip to the first whole 'moof' box
+  const scan = new Uint8Array(await r.file.slice(0, Math.min(r.file.size, 8 << 20)).arrayBuffer());
+  let st = -1;
+  for (let i = 4; i + 12 < scan.length; i++) if (scan[i] === 0x6d && scan[i + 1] === 0x6f && scan[i + 2] === 0x6f && scan[i + 3] === 0x66 && scan[i + 8] === 0x6d && scan[i + 9] === 0x66 && scan[i + 10] === 0x68 && scan[i + 11] === 0x64) { st = i - 4; break; }
+  if (st < 0) throw new Error('NOFIX');
+  const body = st ? r.file.slice(st) : r.file;
+  const L = [...RECS.values()].filter(x => x !== r && x.file instanceof Blob && x.file.size > 2000)
+    .sort((a, b) => ((b.how === r.how) - (a.how === r.how)) || Math.abs(a.created - r.created) - Math.abs(b.created - r.created));
+  for (const d of L) {
+    try {
+      const bx = await topBoxes(d.file, 6), mv = bx.find(b => b.t === 'moov');
+      if (!mv || !bx.some(b => b.t === 'moof')) continue; // only a video recorded in pieces can lend its header
+      const cand = new Blob([d.file.slice(0, mv.i + mv.s), body], { type: 'video/mp4' });
+      const inp = new MB.Input({ source: new MB.BlobSource(cand), formats: MB.ALL_FORMATS });
+      const vt = await inp.getPrimaryVideoTrack(); if (!vt || !(await vt.canDecode())) continue;
+      const t0 = await vt.getFirstTimestamp(), t1 = await inp.computeDuration(); if (!(t1 > t0 + 0.3)) continue;
+      // the borrowed header must really fit: decode frames from the start, middle and end
+      let ok = 0; const sink = new MB.VideoSampleSink(vt);
+      for (const t of [t0 + 0.05, (t0 + t1) / 2, t1 - 0.15]) { const f = await sink.getSample(t); if (f) { ok++; f.close(); } }
+      if (ok < 2) continue;
+      const out = new MB.Output({ format: new MB.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new MB.BufferTarget() });
+      const conv = await MB.Conversion.init({ input: inp, output: out });
+      if (!conv.isValid) continue;
+      if (onp) conv.onProgress = onp;
+      await conv.execute();
+      return { file: new File([out.target.buffer], `repaired-${Date.now()}.mp4`, { type: 'video/mp4' }), lost: t0 };
+    } catch (e) { console.warn('repair with', d.name, e); }
+  }
+  throw new Error('NODONOR');
+}
+
 /* the queue: one video at a time, every finished step is saved so a reload resumes */
 // while the camera is recording, background editing waits so the camera never stutters
 async function calm() { while (typeof CAM !== 'undefined' && CAM.rec && !CAM.paused) await new Promise(r => setTimeout(r, 600)); }
@@ -2070,6 +2115,7 @@ async function creep(r, from, to, secs, job) {
 }
 async function processRec(r) {
   const note = m => { if (!r.notes.includes(m)) r.notes.push(m); };
+  r.notes = (r.notes || []).filter(n => n !== 'Repairing the video…');
   r.pct = 0; setPct(r, 2);
   const mins = () => Math.max(0.2, (r.dur || 30) / 60);
   try {
@@ -2128,7 +2174,25 @@ async function processRec(r) {
     r.after = after;
     r.pct = 100; r.status = 'ready'; await saveRec(r);
   } catch (e) {
-    console.error(e); r.status = 'error'; note(String(e.message || e)); await saveRec(r);
+    console.error(e);
+    if (/moov|unrecognizable format|No video found/i.test(String(e.message || e)) && r.file instanceof Blob) {
+      // the file's first part is missing: try to rebuild it, then edit it again
+      r.noHead = true; r.status = 'analyze'; r.notes = ['Repairing the video…']; await saveRec(r);
+      try {
+        const fx = await repairRec(r, p => setPct(r, 2 + 20 * p));
+        r.file = fx.file; r.noHead = false; r.dur = 0; r.thumb = null; r.env = null; r.words = null; r.ai = null; r.iso = null; r.flt = null; r.proj = null;
+        r.notes = [`Repaired. The first ${bn(Math.max(1, Math.round(fx.lost)))} second(s) could not be saved`];
+        r.status = 'queued'; r.pct = 0; await saveRec(r); return;
+      } catch (e2) {
+        console.warn(e2); r.status = 'error';
+        if (e2.message === 'NOFIX') { r.noHead = false; r.notes = [String(e.message || e)]; await saveRec(r); return; }
+        r.notes = [e2.message === 'NODONOR'
+          ? 'The start of this video was not saved, so it cannot open yet. Record a 3 second video with the same camera (front or back) in this app, then tap Repair.'
+          : 'The start of this video was not saved and it could not be repaired.'];
+        await saveRec(r); return;
+      }
+    }
+    r.status = 'error'; note(String(e.message || e)); await saveRec(r);
   }
 }
 
@@ -2189,14 +2253,14 @@ function renderLib() {
       ${cls === 'work' ? `<div class="pbar"><i style="width:${r.pct || 0}%"></i></div>` : ''}
       <div class="mu" style="margin:2px 0">${r.dur ? fmt(r.dur) : ''}${r.after ? ' → ' + fmt(r.after) : ''}${r.words ? ' · Captions' : ''}${r._saving ? ' · saving to phone…' : ''}</div>
       ${r.ai?.hook ? `<div style="font-size:13px">Hook: ${esc(r.ai.hook)}</div>` : ''}
-      ${r.notes?.length ? `<div class="mu" style="font-size:12px">${r.notes.map(esc).join(' · ')}</div>` : ''}
+      ${r.notes?.length ? `<div class="mu" style="font-size:12px">${(r.status === 'error' && /moov/i.test(r.notes.join(' ')) ? ['The start of this video was not saved. Tap Repair.'] : r.notes).map(esc).join(' · ')}</div>` : ''}
       <div class="row" style="justify-content:flex-end">
         <button class="chip" data-a="del" style="margin-right:auto">${r._del ? 'Sure? Delete' : 'Delete'}</button>
-        ${r.status === 'error' ? '<button class="chip" data-a="retry">Retry</button>' : ''}
+        ${r.status === 'error' ? `<button class="chip${noHead(r) ? ' pri' : ''}" data-a="retry">${noHead(r) ? 'Repair' : 'Retry'}</button>` : ''}
         ${r.ai?.post ? '<button class="chip" data-a="post">Copy post text</button>' : ''}
         ${['ready', 'exported'].includes(r.status) ? '<button class="chip" data-a="share">Share</button>' : ''}
         ${r.out ? '<button class="chip pri" data-a="save">Save</button>' : ''}
-        ${['ready', 'exported', 'error'].includes(r.status) ? `<button class="chip${r.out ? '' : ' pri'}" data-a="open">Open</button>` : ''}
+        ${['ready', 'exported'].includes(r.status) || (r.status === 'error' && !noHead(r)) ? `<button class="chip${r.out ? '' : ' pri'}" data-a="open">Open</button>` : ''}
       </div></div></div>`;
   }).join('');
 }
@@ -2213,7 +2277,7 @@ $('libList').onclick = async e => {
   else if (a === 'share') shareVideo(r.out, r.name.replace(/[^\w -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 6000));
   else if (a === 'save') saveBlob(r.out, r.name.replace(/[^\w\u0980-\u09FF -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 4000));
   else if (a === 'post') { try { await navigator.clipboard.writeText(r.ai.post); toast('Post text copied'); } catch { toast('Copy failed'); } }
-  else if (a === 'retry') { r.status = 'queued'; r.notes = []; await saveRec(r); kick(); }
+  else if (a === 'retry') { r.status = 'queued'; r.notes = noHead(r) ? ['Repairing the video…'] : []; r.noHead = noHead(r); await saveRec(r); kick(); }
   else if (a === 'del') {
     if (!r._del) { r._del = true; renderLib(); setTimeout(() => { r._del = false; renderLib(); }, 3000); return; }
     RECS.delete(r.id); await DB.del(r.id); if (curRec?.id === r.id) curRec = null; renderLib(); toast('Deleted');
@@ -2359,11 +2423,13 @@ function startRec() {
   let rec;
   try { rec = new MediaRecorder(out, { mimeType: mime || undefined, videoBitsPerSecond: 6e6, audioBitsPerSecond: 128000, videoKeyFrameIntervalDuration: 1000 }); }
   catch { rec = new MediaRecorder(out); }
-  CAM.chunks = []; CAM.rec = rec;
-  rec.ondataavailable = e => { if (e.data.size) CAM.chunks.push(e.data); };
+  // each recording keeps its own pieces: stopping and recording again quickly used to let the next
+  // recording lose its first piece (the part that says how to read the file)
+  const chunks = []; CAM.rec = rec;
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   rec.onstop = async () => {
     const type = (rec.mimeType || 'video/webm').split(';')[0], ext = type.includes('mp4') ? 'mp4' : 'webm';
-    const blob = new Blob(CAM.chunks, { type }); CAM.chunks = [];
+    const blob = new Blob(chunks, { type }); chunks.length = 0;
     if (blob.size < 2000) return toast('Recording too short, not saved');
     const r = await addRecording(new File([blob], `rec-${Date.now()}.${ext}`, { type }), 'cam');
     toast(`Saved: ${r.name}. You can record the next one.`, 3000);
