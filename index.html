@@ -368,7 +368,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v38</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v39</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -1058,7 +1058,9 @@ async function genEnv(c) {
 async function clipWav(c, SR = 16000) {
   const sink = new MB.AudioBufferSink(c.at);
   const oc = new OfflineAudioContext(1, Math.ceil(c.dur * SR) + SR, SR);
-  for await (const w of sink.buffers()) { const s = oc.createBufferSource(); s.buffer = w.buffer; s.connect(oc.destination); s.start(Math.max(0, w.timestamp)); }
+  let nb = 0;
+  for await (const w of sink.buffers()) { const s = oc.createBufferSource(); s.buffer = w.buffer; s.connect(oc.destination); s.start(Math.max(0, w.timestamp)); if (++nb % 60 === 0) await calm(); }
+  await calm();
   const d = (await oc.startRendering()).getChannelData(0);
   const buf = new ArrayBuffer(44 + d.length * 2), v = new DataView(buf);
   const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -1780,6 +1782,7 @@ async function exportVideo(prog) {
         if (last || !drewAny) { drawFrame(ctx, W, H, t, last ? adapt(last) : null, s); drewAny = drewAny || !!last; }
         await vs.add(t, 1 / fps);
         await feed(Math.floor((t + 1) * 48000));
+        if (done % 3 === 0) await calm();
         done++;
         if (done % 5 === 0) {
           const p = done / total, el = (performance.now() - t0) / 1000, left = el / p * (1 - p);
@@ -2135,11 +2138,11 @@ async function processRec(r) {
     const vt = await input.getPrimaryVideoTrack(); if (!vt) throw new Error('No video found');
     const at0 = await input.getPrimaryAudioTrack(), at = at0 && (await at0.canDecode()) ? at0 : null;
     if (!r.dur) { r.dur = await input.computeDuration(); r.w = vt.displayWidth; r.h = vt.displayHeight; }
-    if (!r.thumb) r.thumb = await makeThumb(vt, r.dur);
+    await calm(); if (!r.thumb) r.thumb = await makeThumb(vt, r.dur);
     setPct(r, 5);
-    if (!r.env && at) { r.status = 'analyze'; await saveRec(r); r.env = await computeEnv(at, r.dur, f => setPct(r, 5 + 20 * f)); r.thr = autoThr(r.env); }
+    await calm(); if (!r.env && at) { r.status = 'analyze'; await saveRec(r); r.env = await computeEnv(at, r.dur, f => setPct(r, 5 + 20 * f)); r.thr = autoThr(r.env); }
     setPct(r, 25);
-    if (at && !r.iso && LS.get('ve-iso') === '1' && getKey('ve-el-key')) {
+    await calm(); if (at && !r.iso && LS.get('ve-iso') === '1' && getKey('ve-el-key')) {
       r.status = 'iso'; await saveRec(r);
       try { r.iso = await creep(r, 25, 45, 25 * mins(), () => isolate({ at, dur: r.dur }, getKey('ve-el-key'))); note('Noise removed with AI'); } catch (e) { note('AI noise removal failed: ' + transErr(e).replace('Captions failed: ', '')); }
     }
@@ -2176,7 +2179,7 @@ async function processRec(r) {
     keep = subtract(keep, cuts);
     if (!keep.length) keep = [[0, r.dur]];
     setPct(r, 88);
-    if (!r.flt) { r.status = 'color'; await saveRec(r); r.flt = await autoColor(vt, r.dur) || {}; }
+    await calm(); if (!r.flt) { r.status = 'color'; await saveRec(r); r.flt = await autoColor(vt, r.dur) || {}; }
     setPct(r, 97);
     const style = (() => { try { return JSON.parse(LS.get('ve-style') || 'null'); } catch { return null; } })();
     const after = keep.reduce((t, [a, b]) => t + (b - a), 0);
@@ -2189,7 +2192,7 @@ async function processRec(r) {
     console.error(e);
     if (/moov|unrecognizable format|No video found/i.test(String(e.message || e)) && r.file instanceof Blob) {
       // the file's first part is missing: try to rebuild it, then edit it again
-      r.noHead = true; r.status = 'analyze'; r.notes = ['Repairing the video…']; await saveRec(r);
+      r.noHead = true; r.status = 'analyze'; r.notes = ['Repairing the video…']; await saveRec(r); await calm();
       try {
         const fx = await repairRec(r, p => setPct(r, 2 + 20 * p));
         r.file = fx.file; r.noHead = false; r.dur = 0; r.thumb = null; r.env = null; r.words = null; r.ai = null; r.iso = null; r.flt = null; r.proj = null;
@@ -2249,20 +2252,36 @@ function scheduleSave() {
   }, 600);
 }
 
+/* the bar shown to the person: the first 10% goes quickly so the work is seen to start,
+   then it moves smoothly toward the real progress (never past it), up to 100 */
+const dispPct = r => Math.round(r.disp ?? 0);
+setInterval(() => {
+  for (const r of RECS.values()) {
+    if (STLBL[r.status]?.[1] !== 'work') { r.disp = undefined; continue; }
+    const tgt = 10 + 0.9 * (r.pct || 0); let d = r.disp ?? 0;
+    if (d < 10) d = Math.min(10, d + 2.5);
+    else if (d < tgt) d = Math.min(tgt, d + Math.max(0.12, (tgt - d) * 0.1));
+    if (Math.round(d) === Math.round(r.disp ?? -1)) { r.disp = d; continue; }
+    r.disp = d;
+    // update the bar in place so buttons are not rebuilt while being tapped
+    const el = $('libList').querySelector(`.rc[data-id="${r.id}"]`);
+    if (el && !$('lib').hidden) { const st = el.querySelector('.st'), bar = el.querySelector('.pbar i'); if (st) st.textContent = STLBL[r.status][0] + ' ' + bn(dispPct(r)) + '%'; if (bar) bar.style.width = dispPct(r) + '%'; }
+  }
+}, 250);
 /* library */
 function renderLib() {
   const L = [...RECS.values()].sort((a, b) => b.created - a.created);
   const work = L.filter(r => STLBL[r.status]?.[1] === 'work').length, ready = L.filter(r => r.status === 'ready').length;
   const badge = $('libBadge'); badge.hidden = !(work + ready); badge.textContent = bn(work + ready);
   const cur = L.find(r => ['analyze', 'iso', 'words', 'ai', 'color', 'exporting'].includes(r.status));
-  $('camQ').textContent = L.length ? `${cur ? `Editing ${cur.pct || 0}% · ` : ''}Queued ${work} · Ready ${ready}` : 'Tap Record';
+  $('camQ').textContent = L.length ? `${cur ? `Editing ${dispPct(cur)}% · ` : ''}Queued ${work} · Ready ${ready}` : 'Tap Record';
   if ($('lib').hidden) return;
   $('libInfo').textContent = L.length ? `${L.length} video(s) · Editing ${work} · Ready ${ready}` : 'No videos yet. Tap Record.';
   $('libList').innerHTML = L.map(r => {
     const [lbl, cls] = STLBL[r.status] || ['?', ''];
     return `<div class="rc" data-id="${r.id}">${r.thumb ? `<img src="${r.thumb}" alt="">` : '<div class="ph"></div>'}<div>
-      <b>${esc(r.name)}</b><span class="st ${cls}">${lbl}${cls === 'work' ? ' ' + bn(r.pct || 0) + '%' : ''}</span>
-      ${cls === 'work' ? `<div class="pbar"><i style="width:${r.pct || 0}%"></i></div>` : ''}
+      <b>${esc(r.name)}</b><span class="st ${cls}">${lbl}${cls === 'work' ? ' ' + bn(dispPct(r)) + '%' : ''}</span>
+      ${cls === 'work' ? `<div class="pbar"><i style="width:${dispPct(r)}%"></i></div>` : ''}
       <div class="mu" style="margin:2px 0">${r.dur ? fmt(r.dur) : ''}${r.after ? ' → ' + fmt(r.after) : ''}${r.words ? ' · Captions' : ''}${r._saving ? ' · saving to phone…' : ''}</div>
       ${r.ai?.hook ? `<div style="font-size:13px">Hook: ${esc(r.ai.hook)}</div>` : ''}
       ${r.notes?.length ? `<div class="mu" style="font-size:12px">${(r.status === 'error' && /moov/i.test(r.notes.join(' ')) ? ['The start of this video was not saved. Tap Repair.'] : r.notes).map(esc).join(' · ')}</div>` : ''}
@@ -2428,9 +2447,10 @@ function startRec() {
     let lastDraw = 0;
     const draw = () => { if (v.readyState >= 2 && v.videoWidth) { const sw = v.videoWidth, sh = v.videoHeight, sc = Math.max(W / sw, H / sh); g.drawImage(v, (W - sw * sc) / 2, (H - sh * sc) / 2, sw * sc, sh * sc); } ctr.requestFrame?.(); lastDraw = performance.now(); };
     if (v.requestVideoFrameCallback) {
-      const onFrame = () => { if (!CAM.ctr || CAM.ctr !== ctr) return; draw(); CAM.vfc = $('camV').requestVideoFrameCallback(onFrame); };
+      const onFrame = () => { if (!CAM.ctr || CAM.ctr !== ctr) return; CAM.lastCam = performance.now(); draw(); CAM.vfc = $('camV').requestVideoFrameCallback(onFrame); };
+      CAM.lastCam = performance.now();
       CAM.vfc = v.requestVideoFrameCallback(onFrame);
-      CAM.drawT = setInterval(() => { if (performance.now() - lastDraw > 120) { ctr.requestFrame?.(); lastDraw = performance.now(); if (CAM.ctr === ctr && !CAM.switching) { try { $('camV').cancelVideoFrameCallback?.(CAM.vfc); } catch { } CAM.vfc = $('camV').requestVideoFrameCallback(onFrame); } } }, 60);
+      CAM.drawT = setInterval(() => { camWatch(); if (performance.now() - lastDraw > 120) { ctr.requestFrame?.(); lastDraw = performance.now(); if (CAM.ctr === ctr && !CAM.switching) { try { $('camV').cancelVideoFrameCallback?.(CAM.vfc); } catch { } CAM.vfc = $('camV').requestVideoFrameCallback(onFrame); } } }, 60);
     } else CAM.drawT = setInterval(draw, 1000 / 30);
   } else out = new MediaStream([...CAM.stream.getVideoTracks(), ...aud]);
   CAM.canvasRec = !!ctr; CAM.ctr = ctr;
@@ -2462,6 +2482,17 @@ function recBtn(st) {
   b.dataset.l = { on: 'Tap to stop', saving: 'Saving…', done: 'Saved' }[st] || 'Record';
   b.setAttribute('aria-label', st === 'on' ? 'Stop recording' : 'Record');
   if (st === 'on' || st === 'saving') try { navigator.vibrate?.(st === 'on' ? 40 : [30, 60, 30]); } catch { }
+}
+// the phone sometimes stops sending camera pictures (picture freezes while the time keeps running):
+// first nudge the preview, and if pictures still don't come, reopen the camera without stopping the recording
+function camWatch() {
+  const v = $('camV'), now = performance.now();
+  if (!CAM.rec || CAM.switching || CAM.restarting || document.hidden) return;
+  if (v.paused && now - (CAM.lastPlay || 0) > 800) { CAM.lastPlay = now; v.play().catch(() => { }); }
+  if (now - (CAM.lastCam || now) > 2500) {
+    CAM.restarting = true; CAM.lastCam = now; console.warn('camera stalled, reopening');
+    startStream().catch(() => { }).finally(() => { CAM.restarting = false; CAM.lastCam = performance.now(); });
+  }
 }
 function togglePause() {
   const rec = CAM.rec; if (!rec) return;
