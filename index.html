@@ -368,7 +368,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v39</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v40</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -1055,13 +1055,35 @@ async function genEnv(c) {
 }
 
 /* ---------- captions: transcription ---------- */
-async function clipWav(c, SR = 16000) {
+// a request to an online service gives up after `ms`, so a slow or lost connection can't freeze the auto edit
+async function fetchT(url, opts, ms) {
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms * (window.__TM || 1));
+  try { return await fetch(url, { ...opts, signal: ac.signal }); }
+  catch (e) { if (ac.signal.aborted) throw new Error('TIMEOUT'); throw e; }
+  finally { clearTimeout(t); }
+}
+async function clipBuf(c, SR) {
   const sink = new MB.AudioBufferSink(c.at);
   const oc = new OfflineAudioContext(1, Math.ceil(c.dur * SR) + SR, SR);
   let nb = 0;
   for await (const w of sink.buffers()) { const s = oc.createBufferSource(); s.buffer = w.buffer; s.connect(oc.destination); s.start(Math.max(0, w.timestamp)); if (++nb % 60 === 0) await calm(); }
   await calm();
-  const d = (await oc.startRendering()).getChannelData(0);
+  return oc.startRendering();
+}
+// speech for captions, packed small (Opus, about 1/8 the size of WAV) so it uploads fast on mobile data
+async function clipSmall(c) {
+  const ab = await clipBuf(c, 16000);
+  try {
+    if (!(await MB.canEncodeAudio('opus', { numberOfChannels: 1, sampleRate: 16000, bitrate: 32000 }))) throw 0;
+    const out = new MB.Output({ format: new MB.OggOutputFormat(), target: new MB.BufferTarget() });
+    const src = new MB.AudioBufferSource({ codec: 'opus', bitrate: 32000 }); out.addAudioTrack(src);
+    await out.start(); await src.add(ab); await out.finalize();
+    return new Blob([out.target.buffer], { type: 'audio/ogg' });
+  } catch { return wavOf(ab); }
+}
+async function clipWav(c, SR = 16000) { return wavOf(await clipBuf(c, SR)); }
+function wavOf(ab) {
+  const SR = ab.sampleRate, d = ab.getChannelData(0);
   const buf = new ArrayBuffer(44 + d.length * 2), v = new DataView(buf);
   const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
   ws(0, 'RIFF'); v.setUint32(4, 36 + d.length * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
@@ -1070,21 +1092,25 @@ async function clipWav(c, SR = 16000) {
   return new Blob([buf], { type: 'audio/wav' });
 }
 async function transcribe(c, key) {
-  const wav = await clipWav(c);
-  let last = '';
-  for (const model of ['scribe_v3', 'scribe_v2', 'scribe_v1']) {
+  let au = await clipSmall(c), name = au.type === 'audio/ogg' ? 'audio.ogg' : 'audio.wav';
+  const ms = 60000 + 25000 * Math.max(1, c.dur / 60), models = ['scribe_v3', 'scribe_v2', 'scribe_v1'];
+  let last = '', slow = 0;
+  for (let mi = 0; mi < models.length; mi++) {
+    const model = models[mi];
     const fd = new FormData();
-    fd.append('file', wav, 'audio.wav'); fd.append('model_id', model); fd.append('language_code', 'ben');
+    fd.append('file', au, name); fd.append('model_id', model); fd.append('language_code', 'ben');
     fd.append('timestamps_granularity', 'word'); fd.append('tag_audio_events', 'false');
     let r;
-    try { r = await fetch('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': key }, body: fd }); }
-    catch (e) { throw new Error(inClaude() ? 'NET_CLAUDE' : 'NET'); }
+    try { r = await fetchT('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': key }, body: fd }, ms); }
+    catch (e) { if (e.message === 'TIMEOUT') { if (++slow >= 2) throw e; continue; } throw new Error(inClaude() ? 'NET_CLAUDE' : 'NET'); }
     if (r.ok) {
       const j = await r.json();
       return (j.words || []).filter(w => w.type === 'word' && w.start != null && w.text.trim()).map(w => ({ w: w.text.trim(), s: w.start, e: Math.max(w.end, w.start + 0.05) }));
     }
     last = r.status + ' ' + (await r.text()).slice(0, 160);
     if (r.status === 401) throw new Error('KEY');
+    // if the service doesn't take the small Opus file, send plain WAV with the same model
+    if (name === 'audio.ogg' && r.status >= 400 && r.status < 500) { au = await clipWav(c); name = 'audio.wav'; mi--; continue; }
     if (r.status !== 400 && r.status !== 422) break;
   }
   throw new Error(last);
@@ -1092,6 +1118,7 @@ async function transcribe(c, key) {
 const transErr = e => ({
   NET_CLAUDE: 'Inside Claude the app cannot reach outside services. Use the app\'s own version for auto captions, or load an SRT file.',
   NET: 'Internet or server problem. Try again in a moment.',
+  TIMEOUT: 'The online service took too long (slow internet or the service is busy), so this step was skipped.',
   KEY: 'The API key is wrong. Copy the key from ElevenLabs again.',
 }[e.message] || ('Captions failed: ' + e.message));
 async function makeCaptions(quiet) {
@@ -1210,8 +1237,8 @@ async function isolate(c, key) {
   const wav = await clipWav(c, 44100);
   const fd = new FormData(); fd.append('audio', wav, 'audio.wav');
   let r;
-  try { r = await fetch('https://api.elevenlabs.io/v1/audio-isolation', { method: 'POST', headers: { 'xi-api-key': key }, body: fd }); }
-  catch { throw new Error(inClaude() ? 'NET_CLAUDE' : 'NET'); }
+  try { r = await fetchT('https://api.elevenlabs.io/v1/audio-isolation', { method: 'POST', headers: { 'xi-api-key': key }, body: fd }, 90000 + 40000 * Math.max(1, c.dur / 60)); }
+  catch (e) { if (e.message === 'TIMEOUT') throw e; throw new Error(inClaude() ? 'NET_CLAUDE' : 'NET'); }
   if (r.status === 401) throw new Error('KEY');
   if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 140));
   const b = await r.blob(); if (b.size < 1000) throw new Error('Empty response');
@@ -2031,8 +2058,8 @@ async function aiEdit(words, key) {
 ${list}`;
   let r;
   try {
-    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 2000, messages: [{ role: 'user', content: prompt }] }) });
-  } catch { throw new Error(inClaude() ? 'NET_CLAUDE' : 'NET'); }
+    r = await fetchT('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 2000, messages: [{ role: 'user', content: prompt }] }) }, 120000);
+  } catch (e) { if (e.message === 'TIMEOUT') throw e; throw new Error(inClaude() ? 'NET_CLAUDE' : 'NET'); }
   if (r.status === 401) throw new Error('KEY');
   if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 120));
   const j = await r.json(), t = (j.content || []).map(c => c.text || '').join('');
@@ -2288,6 +2315,7 @@ function renderLib() {
       <div class="row" style="justify-content:flex-end">
         <button class="chip" data-a="del" style="margin-right:auto">${r._del ? 'Sure? Delete' : 'Delete'}</button>
         ${r.status === 'error' ? `<button class="chip${noHead(r) ? ' pri' : ''}" data-a="retry">${noHead(r) ? 'Repair' : 'Retry'}</button>` : ''}
+        ${['ready', 'exported'].includes(r.status) && !r.words && getKey('ve-el-key') ? '<button class="chip" data-a="cap">Add captions</button>' : ''}
         ${r.ai?.post ? '<button class="chip" data-a="post">Copy post text</button>' : ''}
         ${['ready', 'exported'].includes(r.status) ? '<button class="chip" data-a="share">Share</button>' : ''}
         ${r.out ? '<button class="chip pri" data-a="save">Save</button>' : ''}
@@ -2308,6 +2336,7 @@ $('libList').onclick = async e => {
   else if (a === 'share') shareVideo(r.out, r.name.replace(/[^\w -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 6000));
   else if (a === 'save') saveBlob(r.out, r.name.replace(/[^\w\u0980-\u09FF -]/g, '-') + (r.out.type.includes('webm') ? '.webm' : '.mp4'), m => toast(m, 4000));
   else if (a === 'post') { try { await navigator.clipboard.writeText(r.ai.post); toast('Post text copied'); } catch { toast('Copy failed'); } }
+  else if (a === 'cap') { r.status = 'queued'; r.notes = []; await saveRec(r); kick(); toast('Making captions…'); }
   else if (a === 'retry') { r.status = 'queued'; r.notes = noHead(r) ? ['Repairing the video…'] : []; r.noHead = noHead(r); await saveRec(r); kick(); }
   else if (a === 'del') {
     if (!r._del) { r._del = true; renderLib(); setTimeout(() => { r._del = false; renderLib(); }, 3000); return; }
