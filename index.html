@@ -368,7 +368,7 @@ body.camOn #toast{bottom:auto;top:96px}
 </div>
 
 <div id="lib" hidden>
-  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v40</small></b><button id="libCam" class="pri">Record</button></header>
+  <header><button id="libClose" aria-label="Back">← Editor</button><b style="flex:1">My videos <small class="mu">v41</small></b><button id="libCam" class="pri">Record</button></header>
   <div id="libBody">
     <div class="row" style="justify-content:flex-end"><button id="bKeys" class="chip">API keys</button><label class="chip" style="cursor:pointer;display:inline-flex;align-items:center"><input type="file" id="fLibAdd" accept="video/*" multiple hidden>+ Add video from phone</label><button id="bExAll" class="pri">Export all ready</button></div>
     <div id="keyBox" class="res" hidden>
@@ -1878,6 +1878,11 @@ const getKey = k => (LS.get(k) || '').trim();
 async function addRecording(file, how) {
   const d = new Date(), pad = n => String(n).padStart(2, '0');
   const r = { id: uid() + Date.now().toString(36), name: `Video ${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`, created: Date.now(), file, how, status: 'queued', notes: [] };
+  // the phone can hand over a file it can't actually read (still saving, cloud-only, storage full): try a few times
+  for (let k = 0; ; k++) {
+    try { await file.slice(0, 65536).arrayBuffer(); if (file.size > 65536) await file.slice(file.size - 65536).arrayBuffer(); break; }
+    catch (e) { console.warn('read check', e); if (k >= 2) { r.status = 'error'; r.notes = [await unreadableNote(r)]; break; } await new Promise(z => setTimeout(z, 1500)); }
+  }
   // show it and start editing right away; the copy into the phone's storage runs alongside
   r._saving = true; RECS.set(r.id, r); renderLib(); kick();
   try { await saveRec(r); } finally { r._saving = false; renderLib(); }
@@ -2052,20 +2057,33 @@ async function aiEdit(words, key) {
 1. "cut": যে শব্দগুলো ভিডিও থেকে কাটা উচিত তাদের ক্রমের রেঞ্জ [from,to] (দুই প্রান্তসহ)। কাটবে: একই বাক্য কয়েকবার বললে আগের চেষ্টাগুলো (শেষ পূর্ণ চেষ্টাটা রাখবে), মাঝপথে থেমে যাওয়া অসম্পূর্ণ বাক্য, আ/উম/এ জাতীয় শব্দ, "কাট", "আবার বলি", "আবার শুরু করি" জাতীয় নির্দেশ। অর্থপূর্ণ কিছু কাটবে না। সন্দেহ হলে রাখবে।
 2. "hook": শুরুর ৩ সেকেন্ডে দেখানোর জন্য সর্বোচ্চ ৭ শব্দের আকর্ষণীয় বাংলা শিরোনাম।
 3. "post": ফেসবুক পোস্টের ২-৪ লাইনের বাংলা ক্যাপশন, শেষে ৩-৫টা হ্যাশট্যাগ।
-4. "fix": স্পষ্ট বানান ভুলের সংশোধন [[ক্রম,"ঠিক শব্দ"]], সর্বোচ্চ ৩০টা।
-শুধু JSON দেবে: {"cut":[],"hook":"","post":"","fix":[]}
+4. "fix": স্পষ্ট বানান ভুলের সংশোধন [[ক্রম,"ঠিক শব্দ"]], সর্বোচ্চ ২০টা।
+শুধু এক লাইনের ছোট JSON দেবে, এই ক্রমে, কোনো ফাঁকা জায়গা বা ব্যাখ্যা ছাড়া: {"hook":"","post":"","cut":[],"fix":[]}
 
 ${list}`;
   let r;
   try {
-    r = await fetchT('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 2000, messages: [{ role: 'user', content: prompt }] }) }, 120000);
+    r = await fetchT('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 8000, messages: [{ role: 'user', content: prompt }] }) }, 120000);
   } catch (e) { if (e.message === 'TIMEOUT') throw e; throw new Error(inClaude() ? 'NET_CLAUDE' : 'NET'); }
   if (r.status === 401) throw new Error('KEY');
   if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 120));
   const j = await r.json(), t = (j.content || []).map(c => c.text || '').join('');
-  const m = t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
-  const o = JSON.parse(m);
-  return { cut: Array.isArray(o.cut) ? o.cut : [], hook: String(o.hook || '').trim(), post: String(o.post || '').trim(), fix: Array.isArray(o.fix) ? o.fix : [] };
+  return parseAi(t);
+}
+// reads the answer even when it was cut off before the end (a long video gives a long answer)
+function parseAi(t) {
+  const i = t.indexOf('{');
+  if (i < 0) throw new Error('No answer from Claude');
+  try { const o = JSON.parse(t.slice(i, t.lastIndexOf('}') + 1)); return { cut: Array.isArray(o.cut) ? o.cut : [], hook: String(o.hook || '').trim(), post: String(o.post || '').trim(), fix: Array.isArray(o.fix) ? o.fix : [] }; } catch { }
+  const b = t.slice(i), str = k => { const m = b.match(new RegExp(`"${k}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`)); try { return m ? JSON.parse('"' + m[1] + '"').trim() : ''; } catch { return m ? m[1] : ''; } };
+  const sec = k => { const a = b.indexOf(`"${k}"`); if (a < 0) return ''; const e = b.indexOf('"', b.indexOf('[', a) + 1) >= 0 ? b.slice(a) : b.slice(a); return e; };
+  const cutS = sec('cut'), fixS = sec('fix'), cut = [], fix = [];
+  const cutBody = fixS && cutS.includes('"fix"') ? cutS.slice(0, cutS.indexOf('"fix"')) : cutS;
+  for (const m of cutBody.matchAll(/\[\s*(\d+)\s*,\s*(\d+)\s*\]/g)) cut.push([+m[1], +m[2]]);
+  for (const m of fixS.matchAll(/\[\s*(\d+)\s*,\s*"((?:[^"\\]|\\.)*)"\s*\]/g)) fix.push([+m[1], m[2]]);
+  const hook = str('hook'), post = str('post');
+  if (!hook && !post && !cut.length) throw new Error('Claude\'s answer could not be read');
+  return { cut, hook, post, fix };
 }
 async function autoColor(vt, dur) {
   try {
@@ -2234,8 +2252,23 @@ async function processRec(r) {
         await saveRec(r); return;
       }
     }
-    r.status = 'error'; note(String(e.message || e)); await saveRec(r);
+    r.status = 'error';
+    if (/network error|NotReadable|NotFound|could not be read/i.test(`${e.name} ${e.message}`)) note(await unreadableNote(r));
+    else note(String(e.message || e));
+    await saveRec(r);
   }
+}
+// the phone refused to hand over the file's bytes: say why it usually happens, and how full storage is
+async function unreadableNote(r) {
+  const st = await storageInfo();
+  if (st && st.free < Math.max(300e6, (r.file?.size || 0) * 2)) return `Storage is full (${st.text}), so the phone could not keep this video. Delete exported or old videos here, or free space on the phone, then tap Retry.`;
+  return r.how === 'cam'
+    ? 'The phone did not keep this recording. Tap Retry; if it fails again, delete it and record again.'
+    : 'The phone did not let the app read this video. Pick it again with "+ Add video from phone" from Files or Gallery (wait until the video has finished saving or downloading), then delete this one.';
+}
+async function storageInfo() {
+  try { const e = await navigator.storage.estimate(); const free = Math.max(0, e.quota - e.usage), gb = x => (x / 1e9).toFixed(1) + ' GB';
+    return { used: e.usage, free, text: `${gb(e.usage)} used, ${gb(free)} free` }; } catch { return null; }
 }
 
 /* open a recording in the editor; edits are saved back to it */
@@ -2304,6 +2337,7 @@ function renderLib() {
   $('camQ').textContent = L.length ? `${cur ? `Editing ${dispPct(cur)}% · ` : ''}Queued ${work} · Ready ${ready}` : 'Tap Record';
   if ($('lib').hidden) return;
   $('libInfo').textContent = L.length ? `${L.length} video(s) · Editing ${work} · Ready ${ready}` : 'No videos yet. Tap Record.';
+  storageInfo().then(st => { if (st) $('libInfo').textContent += ` · Storage: ${st.text}`; });
   $('libList').innerHTML = L.map(r => {
     const [lbl, cls] = STLBL[r.status] || ['?', ''];
     return `<div class="rc" data-id="${r.id}">${r.thumb ? `<img src="${r.thumb}" alt="">` : '<div class="ph"></div>'}<div>
